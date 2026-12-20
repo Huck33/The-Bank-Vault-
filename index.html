@@ -101,6 +101,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 .chips button,.pick button{min-height:36px;font-size:14px;border-radius:999px;flex:none;font-weight:500}
 .chips button[aria-pressed=true],.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
+.rbtn{min-height:32px;font-size:13px;border-radius:999px;font-weight:500;margin:0 6px 6px 0;padding:0 12px}.rbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .mh{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);padding:18px 4px 8px;font-weight:600}
 /* month view */
 .mnav{display:flex;align-items:center;gap:6px}
@@ -257,7 +258,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.10 (Dec 19) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.11 (Dec 19) · stored on this device</p>
   </div>
 </section>
 
@@ -294,7 +295,10 @@ const hid=()=>S.settings.hide&&!peek;
 const mH=(c,o)=>hid()?'$••••':money(c,o);
 const cmp=c=>{const d=c/100;if(d>=1e6)return '$'+(+(d/1e6).toFixed(2))+'M';if(d>=1e3)return '$'+(+(d/1e3).toFixed(1))+'k';return money(c)};
 const CATS_OUT=['Housing','Auto','Utilities','Insurance','Phone','Food','Family','Taxes','Investing','Other'];
-const CATS_IN=['Interest','Dividends','Income','Transfer in','Other'];
+const CATS_IN=['Interest','Market gain','Dividends','Income','Transfer in','Other'];
+const REASONS=[['interest','Interest'],['market','Market gain / loss'],['other','Other change']];
+const isMktAcct=a=>a&&['Brokerage','Retirement'].includes(a.type);
+const defReason=(a,d)=>isMktAcct(a)?'market':d>0?'interest':'other';
 
 function fresh(){return{v:4,insts:[],accounts:[],entries:[],bills:[],settings:{hide:false,pin:null,lastBackup:null}}}
 
@@ -354,12 +358,14 @@ const net=e=>Object.values(e.alloc||{}).reduce((a,c)=>a+c,0);
 const sorted=()=>[...S.entries].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts);
 function bals(){const b={};S.accounts.forEach(a=>b[a.id]=0);S.entries.forEach(e=>{for(const k in e.alloc)if(k in b)b[k]+=e.alloc[k]});return b}
 const total=b=>Object.values(b).reduce((a,c)=>a+c,0);
-const isInt=e=>e.interest||(e.type==='in'&&e.cat==='Interest');
+const isInt=e=>e.reason==='interest'||(!e.reason&&e.interest)||(e.type==='in'&&e.cat==='Interest');
+const isMkt=e=>e.reason==='market'||(e.type==='in'&&e.cat==='Market gain');
+function marketYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=>isMkt(e)&&e.date.startsWith(y)).reduce((a,e)=>a+(acct?(e.alloc[acct]||0):net(e)),0)}
 function interestYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=>isInt(e)&&e.date.startsWith(y)).reduce((a,e)=>a+(acct?(e.alloc[acct]||0):net(e)),0)}
 const hasWire=()=>S.entries.some(e=>e.type==='wire');
 const billsFor=k=>S.bills.filter(b=>b.recurring?(!b.endMonth||k<=b.endMonth):b.month===k);
 const paidEntry=(b,k)=>S.entries.find(e=>e.billId===b.id&&e.billMonth===k);
-const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?`${lbl(e.from)} → ${lbl(e.to)}`:e.type==='adj'?(e.correction?'Correction':e.interest?'Interest (check-in)':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
+const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?`${lbl(e.from)} → ${lbl(e.to)}`:e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
 
 let tab='vault',range='all',lfilter='all',month=mkey(today());
 
@@ -369,7 +375,7 @@ function render(){
   $('#total').textContent=mH(T);
   $('#eye').innerHTML=hid()?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18M10.6 6.1A9.7 9.7 0 0 1 12 6c5 0 9 6 9 6a17 17 0 0 1-3.2 3.8M6.6 6.6C4.3 8.2 3 12 3 12s4 6 9 6c1.6 0 3-.4 4.3-1.1"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   const k=mkey(today()),mN=S.entries.filter(e=>e.type!=='wire'&&e.type!=='open'&&mkey(e.date)===k).reduce((a,e)=>a+net(e),0),iy=interestYTD();
-  $('#delta').innerHTML=S.entries.length?`<span class="pill">${hid()?'••':money(mN,{plus:true})} this month</span><span class="pill">Interest ${new Date().getFullYear()}: ${mH(iy)}</span>`:`<span class="pill">Tap Check in to enter your starting balances</span>`;
+  $('#delta').innerHTML=S.entries.length?`<span class="pill">${hid()?'••':money(mN,{plus:true})} this month</span><span class="pill">Interest ${new Date().getFullYear()}: ${mH(iy)}</span>${marketYTD()?`<span class="pill">Market ${new Date().getFullYear()}: ${mH(marketYTD(),{plus:true})}</span>`:''}`:`<span class="pill">Tap Check in to enter your starting balances</span>`;
   renderAccts(b,T);renderCoverage(b,T);renderBurn(b,T);renderUpcoming();renderRecent();renderBanners();drawChart();
   $('#lTotal').textContent=mH(T);
   renderLedger();renderMonth();renderMore();
@@ -455,10 +461,10 @@ const ro=new ResizeObserver(drawChart);ro.observe(fig);
 
 /* ledger */
 function renderLedger(){
-  const F=[['all','All'],['in','Money in'],['out','Payments'],['move','Moves'],['int','Interest'],['adj','Check-ins']];
+  const F=[['all','All'],['in','Money in'],['out','Payments'],['move','Moves'],['int','Interest'],['mkt','Market'],['adj','Check-ins']];
   $('#lfilters').innerHTML=F.map(([v,l])=>`<button data-lf="${v}" aria-pressed="${lfilter===v}">${l}</button>`).join('');
   const q=$('#q').value.trim().toLowerCase(),R=runs();
-  let l=sorted().reverse().filter(e=>lfilter==='all'||(lfilter==='int'?isInt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
+  let l=sorted().reverse().filter(e=>lfilter==='all'||(lfilter==='int'?isInt(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
   if(q)l=l.filter(e=>(titleOf(e)+' '+(e.cat||'')+' '+Object.keys(e.alloc).map(k=>lbl(k)).join(' ')+' '+(e.amount/100).toFixed(2)).toLowerCase().includes(q));
   if(!l.length){$('#ledger').innerHTML=`<div class="card"><div class="empty">${S.entries.length?'No entries match.':'Your history will show up here.'}</div></div>`;return}
   const g={};l.forEach(e=>(g[mkey(e.date)]=g[mkey(e.date)]||[]).push(e));
@@ -555,11 +561,11 @@ function openSimpleEdit(ex){
   <div class="card" style="margin-top:10px">${Object.entries(ex.alloc).map(([k,a])=>`<div class="mrow"><span>${esc(lbl(k))}</span><span class="num ${a<0?'out':'in'}">${money(a,{plus:true})}</span></div>`).join('')}</div>
   ${(ex.type==='open'||ex.type==='adj')&&Object.keys(ex.alloc).length===1?`<label class="f" for="eamt">${ex.type==='open'?'Starting balance':'Change amount (use − for a decrease)'}</label><input id="eamt" inputmode="decimal" value="${(net(ex)/100).toFixed(2)}">`:''}
   <label class="f" for="em">Note</label><input id="em" value="${esc(ex.memo||'')}"><label class="f" for="ed">Date</label><input id="ed" type="date" value="${ex.date}">
-  ${ex.type==='adj'?`<label class="sw">Count as interest<input type="checkbox" id="ei" ${ex.interest?'checked':''}></label>`:''}
+  ${ex.type==='adj'&&!ex.correction?`<label class="f">What caused it?</label>${pick('ersn',REASONS,isMkt(ex)?'market':isInt(ex)?'interest':'other')}`:''}
   <div class="btns"><button class="danger" id="del">Delete</button><button class="pri" id="ok">Save</button></div>`);
   panel.querySelector('#del').onclick=()=>{close();commit('Entry deleted',()=>S.entries=S.entries.filter(x=>x.id!==ex.id))};
-  panel.querySelector('#ok').onclick=()=>{const m=val('em').trim(),d=val('ed')||ex.date,i=panel.querySelector('#ei')?.checked,ae=panel.querySelector('#eamt'),nv=ae?toC(String(ae.value).replace('−','-')):NaN,old=net(ex);
-    const doSave=()=>commit('Saved',()=>{const x=S.entries.find(y=>y.id===ex.id);x.memo=m;x.date=d;if(x.type==='adj')x.interest=!!i;if(isFinite(nv)&&nv!==old){const k=Object.keys(x.alloc)[0];x.alloc={[k]:nv};x.amount=Math.abs(nv)}});
+  panel.querySelector('#ok').onclick=()=>{const m=val('em').trim(),d=val('ed')||ex.date,rs=got('ersn'),ae=panel.querySelector('#eamt'),nv=ae?toC(String(ae.value).replace('−','-')):NaN,old=net(ex);
+    const doSave=()=>commit('Saved',()=>{const x=S.entries.find(y=>y.id===ex.id);x.memo=m;x.date=d;if(x.type==='adj'&&!x.correction&&rs){x.reason=rs;x.interest=rs==='interest'}if(isFinite(nv)&&nv!==old){const k=Object.keys(x.alloc)[0];x.alloc={[k]:nv};x.amount=Math.abs(nv)}});
     if(ae&&!isFinite(nv))return toast('Enter a valid amount');
     if(isFinite(nv)&&nv!==old)confirmSheet('Are you sure?',`Change this ${ex.type==='open'?'starting balance':'entry'} from <b class="num">${money(old)}</b> to <b class="num">${money(nv)}</b>? The account balance moves by ${money(nv-old,{plus:true})}.`,'Yes, change it',doSave);
     else{close();doSave()}};
@@ -567,13 +573,19 @@ function openSimpleEdit(ex){
 function openCheckin(){
   const b=bals();
   open(`<h3>Check in</h3><div class="note">Type each balance from the bank's app. Leave blank to skip. Differences are logged for you.</div>
-  <div class="split">${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh" style="padding:14px 0 4px"><span><span class="dot" style="display:inline-block;background:${esc(i.color)};margin-right:6px"></span>${esc(i.name)}</span></div>`+ac.map(a=>`<div class="r"><div><div class="nm">${esc(a.name)}</div><div class="meta">Vault: ${money(b[a.id])} <span data-diff="${a.id}"></span></div></div><input data-ci="${a.id}" inputmode="decimal" placeholder="${(b[a.id]/100).toFixed(2)}"></div>`).join(''):''}).join('')}</div>
-  <label class="sw">Count increases as interest<input type="checkbox" id="asInt" checked></label>
+  <div class="split">${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh" style="padding:14px 0 4px"><span><span class="dot" style="display:inline-block;background:${esc(i.color)};margin-right:6px"></span>${esc(i.name)}</span></div>`+ac.map(a=>`<div class="r"><div><div class="nm">${esc(a.name)}</div><div class="meta">Vault: ${money(b[a.id])} <span data-diff="${a.id}"></span></div></div><input data-ci="${a.id}" inputmode="decimal" placeholder="${(b[a.id]/100).toFixed(2)}"></div><div data-rsn="${a.id}" hidden style="padding:0 0 8px">${REASONS.map(([v,l])=>`<button type="button" class="rbtn" data-r="${v}" aria-pressed="false">${l}</button>`).join('')}</div>`).join(''):''}).join('')}</div>
+  <p class="note">For each change, pick what caused it. Brokerage and retirement accounts start on Market; savings start on Interest.</p>
   <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="mintb" id="ok">Save check-in</button></div>`);
-  panel.querySelector('.split').addEventListener('input',e=>{const i=e.target.closest('[data-ci]');if(!i)return;const c=toC(i.value),s=panel.querySelector(`[data-diff="${i.dataset.ci}"]`);const d=isFinite(c)?c-b[i.dataset.ci]:0;s.textContent=d?'· '+money(d,{plus:true}):'';s.className=d>0?'in':'out'});
+  const setR=(id,v)=>panel.querySelectorAll(`[data-rsn="${id}"] .rbtn`).forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.r===v)));
+  panel.querySelector('.split').addEventListener('click',e=>{const r=e.target.closest('.rbtn');if(!r)return;setR(r.parentElement.dataset.rsn,r.dataset.r)});
+  panel.querySelector('.split').addEventListener('input',e=>{const i=e.target.closest('[data-ci]');if(!i)return;const c=toC(i.value),s=panel.querySelector(`[data-diff="${i.dataset.ci}"]`);const d=isFinite(c)?c-b[i.dataset.ci]:0;s.textContent=d?'· '+money(d,{plus:true}):'';s.className=d>0?'in':'out';
+    const box=panel.querySelector(`[data-rsn="${i.dataset.ci}"]`),first=!S.entries.some(x=>x.alloc[i.dataset.ci]);box.hidden=!d||first;
+    if(d&&!box.querySelector('[aria-pressed=true]'))setR(i.dataset.ci,defReason(A(i.dataset.ci),d))});
   panel.querySelector('#cx').onclick=close;
-  panel.querySelector('#ok').onclick=()=>{const ai=panel.querySelector('#asInt').checked,adds=[];
-    panel.querySelectorAll('[data-ci]').forEach(i=>{const c=toC(i.value);if(!isFinite(c))return;const d=c-b[i.dataset.ci];if(!d)return;const first=!S.entries.some(e=>e.alloc[i.dataset.ci]);adds.push({id:uid(),ts:Date.now()+adds.length,type:first?'open':'adj',date:today(),amount:Math.abs(d),interest:!first&&ai&&d>0,alloc:{[i.dataset.ci]:d},memo:''})});
+  panel.querySelector('#ok').onclick=()=>{const adds=[];
+    panel.querySelectorAll('[data-ci]').forEach(i=>{const c=toC(i.value);if(!isFinite(c))return;const id=i.dataset.ci,d=c-b[id];if(!d)return;const first=!S.entries.some(e=>e.alloc[id]);
+      const r=panel.querySelector(`[data-rsn="${id}"] [aria-pressed=true]`)?.dataset.r||defReason(A(id),d);
+      adds.push({id:uid(),ts:Date.now()+adds.length,type:first?'open':'adj',date:today(),amount:Math.abs(d),reason:first?'':r,interest:!first&&r==='interest',alloc:{[id]:d},memo:''})});
     close();if(!adds.length)return toast('Everything already matches');commit(`Check-in saved · ${adds.length} update${adds.length>1?'s':''}`,()=>S.entries.push(...adds))};
 }
 function openAcct(id){
@@ -581,16 +593,17 @@ function openAcct(id){
   const ii=INS(a.inst);
   open(`<h3>${esc(a.name)}</h3><div class="meta">${esc(ii?.name||'')} · ${esc(a.type)} · ${esc(a.own)} · ${esc(PROT[a.prot])}${a.prot==='Sweep'&&a.sweep?' up to $'+a.sweep.toLocaleString():''}</div>
   <div class="num" style="font:700 34px Sora,sans-serif;margin:10px 0 2px">${mH(b[id])}</div>
-  <div class="stats card" style="margin-top:10px"><div><span class="meta">APY</span><b class="num">${a.apy?a.apy+'%':'—'}</b></div><div><span class="meta">Interest ${new Date().getFullYear()}</span><b class="num in">${mH(interestYTD(id))}</b></div></div>
+  <div class="stats card" style="margin-top:10px"><div><span class="meta">APY</span><b class="num">${a.apy?a.apy+'%':'—'}</b></div><div><span class="meta">${isMktAcct(a)||marketYTD(id)?'Market':'Interest'} ${new Date().getFullYear()}</span><b class="num ${(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id))<0?'out':'in'}">${mH(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id),{plus:true})}</b></div></div>
+  ${(isMktAcct(a)||marketYTD(id))&&interestYTD(id)?`<div class="meta" style="margin-top:6px">Interest ${new Date().getFullYear()}: ${mH(interestYTD(id))}</div>`:''}
   <div class="btns"><button id="ci">Update balance</button><button id="fix">Correct</button><button id="ed">Edit</button></div>
   <div class="sh" style="margin-top:20px"><h2 style="font-size:16px">Recent activity</h2></div>
   <div class="card">${es.length?es.map(e=>{const x=e.alloc[id];return `<div class="row"><div class="rt"><span>${esc(titleOf(e))}</span><span class="num ${x<0?'out':'in'}">${mH(x,{plus:true})}</span></div><div class="meta">${nice(e.date)}</div></div>`}).join(''):'<div class="empty">No activity yet.</div>'}</div>`);
   panel.querySelector('#ci').onclick=()=>{
     open(`<h3>${esc(label(a))}</h3><div class="note">Vault shows ${money(b[id])}. Enter what the bank shows now.</div><input class="amt num" id="nb" inputmode="decimal" placeholder="${(b[id]/100).toFixed(2)}" autofocus>
-    <label class="sw">Count an increase as interest<input type="checkbox" id="asInt" checked></label><div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">Update</button></div>`);
+    <label class="f">What caused the change?</label>${pick('rsn',REASONS,defReason(a,1))}<div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">Update</button></div>`);
     panel.querySelector('#cx').onclick=close;
     panel.querySelector('#ok').onclick=()=>{const c=toC(val('nb'));if(!isFinite(c))return toast('Enter the balance');const d=c-b[id];close();if(!d)return toast('Already matches');
-      const ai=panel.querySelector('#asInt').checked,first=!S.entries.some(e=>e.alloc[id]);commit((d>0?'+':'')+money(d)+' logged',()=>S.entries.push({id:uid(),ts:Date.now(),type:first?'open':'adj',date:today(),amount:Math.abs(d),interest:!first&&ai&&d>0,alloc:{[id]:d},memo:''}))}};
+      const r=got('rsn')||'other',first=!S.entries.some(e=>e.alloc[id]);commit((d>0?'+':'')+money(d)+' logged',()=>S.entries.push({id:uid(),ts:Date.now(),type:first?'open':'adj',date:today(),amount:Math.abs(d),reason:first?'':r,interest:!first&&r==='interest',alloc:{[id]:d},memo:''}))}};
   panel.querySelector('#ed').onclick=()=>openAcctEdit(id);
   panel.querySelector('#fix').onclick=()=>openOverride(id);
 }
