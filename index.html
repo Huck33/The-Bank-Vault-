@@ -102,6 +102,10 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 .chips button[aria-pressed=true],.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
 .arow{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:58px;border-radius:14px;padding:8px 14px;background:var(--card2);font-weight:500;text-align:left}
+.upd{font-size:12px;color:var(--mut)}.upd.mid{color:light-dark(#9a6700,#e0a526)}.upd.old{color:var(--warn);font-weight:600}
+.ord{display:flex;align-items:center;gap:8px;padding:8px 10px 8px 14px;border-top:1px solid var(--line);background:var(--card)}.ord:first-child{border-top:0}
+.ord.i{background:var(--card2);font-weight:600}.ord.a{padding-left:30px}.ord span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ord button{width:40px;min-height:38px;padding:0;font-size:16px}.ord button:disabled{opacity:.3}
 .chev{font-size:20px;color:var(--mut);line-height:1}
 #apOv{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s}
 #apOv[hidden]{display:none}#apOv.on{opacity:1}
@@ -236,7 +240,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
   </div></header>
   <div class="wrap">
     <div id="banners"></div>
-    <div class="sh"><h2>Accounts</h2><span><span id="acctSub"></span> <button id="addAcct2" style="margin-left:10px">+ Add</button></span></div>
+    <div class="sh"><h2>Accounts</h2><span><span id="acctSub"></span> <button id="reord1" style="margin-left:10px">Reorder</button><button id="addAcct2" style="margin-left:12px">+ Add</button></span></div>
     <div class="card" id="accts"></div>
     <div class="sh"><h2>Coverage</h2><span>deposit insurance</span></div>
     <div class="card" id="coverage"></div>
@@ -279,7 +283,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 <section class="view" id="v-more">
   <div class="bar"><div class="wrap"><h1>Settings</h1></div></div>
   <div class="wrap">
-    <div class="sh"><h2>Accounts</h2><span style="white-space:nowrap"><button id="addInst">+ Institution</button><button id="addAcct" style="margin-left:14px">+ Account</button></span></div>
+    <div class="sh"><h2>Accounts</h2><span style="white-space:nowrap"><button id="reord2">Reorder</button><button id="addInst" style="margin-left:14px">+ Institution</button><button id="addAcct" style="margin-left:14px">+ Account</button></span></div>
     <div class="card" id="acctSetup"></div>
     <div class="sh"><h2>Save on this computer</h2><span id="diskSub"></span></div>
     <div class="card" id="diskCard"><div class="mrow"><span>Open the Vault in the Claude desktop app on your computer to install it as an app that saves to a file.</span></div></div>
@@ -309,7 +313,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.18 (Dec 30) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.19 (Dec 30) · stored on this device</p>
   </div>
 </section>
 
@@ -394,6 +398,9 @@ const INS=id=>S.insts.find(i=>i.id===id);
 const colorOf=a=>INS(a?.inst)?.color||'#8d9e98';
 const label=a=>{if(!a)return 'Removed account';const i=INS(a.inst);if(!i)return a.name;const n=a.name.toLowerCase(),m=i.name.toLowerCase(),f=s=>s.split(/[\s·]+/)[0];return n.includes(m)||m.includes(n)||f(n)===f(m)?a.name:i.name+' · '+a.name};
 const lbl=id=>label(A(id));
+function lastTouch(id){let d='';for(const e of S.entries)if(e.alloc[id]!==undefined&&e.date>d&&e.date<=today())d=e.date;return d}
+function ago(d){if(!d)return{t:'Never updated',n:999};const n=Math.round((pd(today())-pd(d))/864e5);return{t:n===0?'Updated today':n===1?'Updated yesterday':`Updated ${short(d)} · ${n} days ago`,n}}
+const agoTag=id=>{const g=ago(lastTouch(id));return `<span class="upd ${g.n>=30?'old':g.n>=14?'mid':''}">${g.t}</span>`};
 const PROT={FDIC:'FDIC',NCUA:'NCUA',SIPC:'SIPC',Sweep:'FDIC sweep',None:'Not insured'};
 const TYPES=['Checking','Savings','Money market','CD','Brokerage','Retirement','Other'];
 const OWNS=[['Individual','Individual'],['Joint','Joint (2 owners)'],['Retirement','IRA / retirement'],['Trust','Trust']];
@@ -443,7 +450,7 @@ function renderAccts(b,T){
       <div class="cov"><i style="width:${pct}%;background:${c.over?'var(--warn)':esc(c.i.color)}"></i></div></div>`+
     c.accts.map(a=>{const bal=b[a.id],est=Math.round(Math.max(0,bal)*(a.apy||0)/100/12);
       return `<div class="row tap" data-acct="${a.id}" style="padding-left:34px"><div class="rt"><span style="font-weight:500">${esc(a.name)}</span><span class="num ${bal<0?'warnc':''}" style="font-weight:600">${mH(bal)}</span></div>
-      <div class="rt"><span class="meta">${esc(a.type)}${a.own!=='Individual'?' · '+esc(a.own):''}${a.apy?' · '+a.apy+'% · ~'+mH(est)+'/mo':''}</span><span class="badge">${esc(PROT[a.prot]||a.prot)}${a.prot==='Sweep'&&a.sweep?' $'+(a.sweep>=1e6?(a.sweep/1e6)+'M':(a.sweep/1e3)+'k'):''}</span></div></div>`}).join('')}).join('')
+      <div class="rt"><span class="meta">${esc(a.type)}${a.own!=='Individual'?' · '+esc(a.own):''}${a.apy?' · '+a.apy+'% · ~'+mH(est)+'/mo':''}</span><span class="badge">${esc(PROT[a.prot]||a.prot)}${a.prot==='Sweep'&&a.sweep?' $'+(a.sweep>=1e6?(a.sweep/1e6)+'M':(a.sweep/1e3)+'k'):''}</span></div><div style="margin-top:3px">${agoTag(a.id)}</div></div>`}).join('')}).join('')
     ||'<div class="empty">No accounts yet. Tap + Add to create one.</div>';
 }
 function renderCoverage(b,T){
@@ -675,7 +682,7 @@ function openSimpleEdit(ex){
 function openCheckin(){
   const b=bals();
   open(`<h3>Check in</h3><div class="note">Type each balance from the bank's app. Leave blank to skip. Differences are logged for you.</div>
-  <div class="split">${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh" style="padding:14px 0 4px"><span><span class="dot" style="display:inline-block;background:${esc(i.color)};margin-right:6px"></span>${esc(i.name)}</span></div>`+ac.map(a=>`<div class="r"><div><div class="nm">${esc(a.name)}</div><div class="meta">Vault: ${money(b[a.id])} <span data-diff="${a.id}"></span></div></div><input data-ci="${a.id}" inputmode="decimal" placeholder="${(b[a.id]/100).toFixed(2)}"></div><div data-rsn="${a.id}" hidden style="padding:0 0 8px">${REASONS.map(([v,l])=>`<button type="button" class="rbtn" data-r="${v}" aria-pressed="false">${l}</button>`).join('')}</div>`).join(''):''}).join('')}</div>
+  <div class="split">${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh" style="padding:14px 0 4px"><span><span class="dot" style="display:inline-block;background:${esc(i.color)};margin-right:6px"></span>${esc(i.name)}</span></div>`+ac.map(a=>`<div class="r"><div><div class="nm">${esc(a.name)}</div><div class="meta">Vault: ${money(b[a.id])} <span data-diff="${a.id}"></span></div><div>${agoTag(a.id)}</div></div><input data-ci="${a.id}" inputmode="decimal" placeholder="${(b[a.id]/100).toFixed(2)}"></div><div data-rsn="${a.id}" hidden style="padding:0 0 8px">${REASONS.map(([v,l])=>`<button type="button" class="rbtn" data-r="${v}" aria-pressed="false">${l}</button>`).join('')}</div>`).join(''):''}).join('')}</div>
   <p class="note">For each change, pick what caused it. Brokerage and retirement accounts start on Market; savings start on Interest.</p>
   <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="mintb" id="ok">Save check-in</button></div>`);
   const setR=(id,v)=>panel.querySelectorAll(`[data-rsn="${id}"] .rbtn`).forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.r===v)));
@@ -694,7 +701,7 @@ function openAcct(id){
   const a=A(id),b=bals(),es=sorted().reverse().filter(e=>e.alloc[id]).slice(0,8);
   const ii=INS(a.inst);
   open(`<h3>${esc(a.name)}</h3><div class="meta">${esc(ii?.name||'')} · ${esc(a.type)} · ${esc(a.own)} · ${esc(PROT[a.prot])}${a.prot==='Sweep'&&a.sweep?' up to $'+a.sweep.toLocaleString():''}</div>
-  <div class="num" style="font:700 34px Sora,sans-serif;margin:10px 0 2px">${mH(b[id])}</div>
+  <div class="num" style="font:700 34px Sora,sans-serif;margin:10px 0 2px">${mH(b[id])}</div><div>${agoTag(id)}</div>
   <div class="stats card" style="margin-top:10px"><div><span class="meta">APY</span><b class="num">${a.apy?a.apy+'%':'—'}</b></div><div><span class="meta">${isMktAcct(a)||marketYTD(id)?'Market':'Interest'} ${new Date().getFullYear()}</span><b class="num ${(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id))<0?'out':'in'}">${mH(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id),{plus:true})}</b></div></div>
   ${(isMktAcct(a)||marketYTD(id))&&interestYTD(id)?`<div class="meta" style="margin-top:6px">Interest ${new Date().getFullYear()}: ${mH(interestYTD(id))}</div>`:''}
   <div class="btns"><button id="ci">Update balance</button><button id="fix">Correct</button><button id="ed">Edit</button></div>
@@ -769,6 +776,24 @@ function openCoverage(iid){const i=INS(iid);if(!i)return;const b=bals(),c=cover(
   panel.querySelector('#auto').onclick=()=>{close();commit(`${i.name} coverage set to automatic`,()=>{INS(iid).cover=0})};
   panel.querySelector('#ok').onclick=()=>{const v=parseFloat(val('cvv').replace(/[$,\s]/g,''))||0;if(!(v>0))return toast('Enter the coverage amount');close();commit(`${i.name} coverage: ${money(Math.round(v*100))}`,()=>{INS(iid).cover=v})};
 }
+function moveIn(arr,i,d){const j=i+d;if(j<0||j>=arr.length)return;[arr[i],arr[j]]=[arr[j],arr[i]]}
+function openReorder(){const u=usage();
+  const draw=()=>{panel.querySelector('#ordList').innerHTML=S.insts.map((i,ii)=>{const ac=S.accounts.filter(a=>a.inst===i.id);
+    return `<div class="ord i"><span class="dot" style="background:${esc(i.color)}"></span><span class="n">${esc(i.name)}</span><button type="button" data-oi="${ii}" data-d="-1" ${ii===0?'disabled':''} aria-label="Move up">↑</button><button type="button" data-oi="${ii}" data-d="1" ${ii===S.insts.length-1?'disabled':''} aria-label="Move down">↓</button></div>`+
+      ac.map((a,k)=>`<div class="ord a"><span class="n">${esc(a.name)} <span class="meta">${u[a.id]?u[a.id]+' uses':''}</span></span><button type="button" data-oa="${a.id}" data-d="-1" ${k===0?'disabled':''} aria-label="Move up">↑</button><button type="button" data-oa="${a.id}" data-d="1" ${k===ac.length-1?'disabled':''} aria-label="Move down">↓</button></div>`).join('')}).join('')};
+  open(`<h3>Reorder accounts</h3><div class="note">This order is used on the Vault screen, the Ledger, the account picker and check-ins.</div>
+  <button id="byUse" style="width:100%;margin:8px 0 12px">Sort by most used</button>
+  <div class="card" id="ordList"></div>
+  <div class="btns"><button class="pri" id="ok">Done</button></div>`);draw();
+  undoStack.push(JSON.stringify(S));
+  panel.querySelector('#ordList').addEventListener('click',e=>{const bt=e.target.closest('button');if(!bt)return;const d=+bt.dataset.d;
+    if(bt.dataset.oi!==undefined)moveIn(S.insts,+bt.dataset.oi,d);
+    else{const a=A(bt.dataset.oa),sib=S.accounts.filter(x=>x.inst===a.inst),k=sib.indexOf(a),o=sib[k+d];if(!o)return;const i1=S.accounts.indexOf(a),i2=S.accounts.indexOf(o);[S.accounts[i1],S.accounts[i2]]=[S.accounts[i2],S.accounts[i1]]}
+    saveQuiet();draw()});
+  panel.querySelector('#byUse').onclick=()=>{const tot={};S.accounts.forEach(a=>tot[a.inst]=(tot[a.inst]||0)+(u[a.id]||0));
+    S.insts.sort((x,y)=>(tot[y.id]||0)-(tot[x.id]||0));S.accounts.sort((x,y)=>(u[y.id]||0)-(u[x.id]||0));saveQuiet();draw();toast('Sorted by most used')};
+  panel.querySelector('#ok').onclick=()=>{close();render()}}
+function saveQuiet(){save();render()}
 function selectPick(name,v){panel.querySelectorAll(`[data-pick="${name}"] button`).forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.v===v)))}
 function openInst(id){
   const i=id?INS(id):{name:'',kind:'Bank',partner:'',color:SW[S.insts.length%SW.length]},b=bals(),ac=id?S.accounts.filter(a=>a.inst===id):[];
@@ -1036,7 +1061,7 @@ $('#spRow').onclick=openSpend;
 $('#roSw').onchange=e=>commit(e.target.checked?'Rollover on':'Rollover off',()=>S.settings.rollover=e.target.checked);
 $('#mPrev').onclick=()=>{month=addM(month,-1);renderMonth()};
 $('#mNext').onclick=()=>{month=addM(month,1);renderMonth()};
-$('#addAcct').onclick=()=>openAcctEdit(null);$('#addInst').onclick=()=>openInst(null);$('#addAcct2').onclick=()=>openAcctEdit(null);
+$('#addAcct').onclick=()=>openAcctEdit(null);$('#reord1').onclick=openReorder;$('#reord2').onclick=openReorder;$('#addInst').onclick=()=>openInst(null);$('#addAcct2').onclick=()=>openAcctEdit(null);
 
 save();render();runAutopay();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)runAutopay()});
