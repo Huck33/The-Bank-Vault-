@@ -254,7 +254,8 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 <section class="view" id="v-ledger">
   <div class="bar"><div class="wrap"><h1>Ledger</h1><span style="display:flex;gap:10px;align-items:center"><span class="num" id="lTotal"></span><button id="stmtBtn" style="min-height:36px;font-size:14px">Statement</button></span></div></div>
   <div class="wrap">
-    <input class="search" id="q" type="search" placeholder="Search payee, memo, category, amount">
+    <select id="lacct" class="search" aria-label="Show ledger for"></select>
+    <input class="search" id="q" type="search" placeholder="Search payee, memo, category, amount" style="margin-top:10px">
     <div class="chips" id="lfilters"></div>
     <div id="ledger"></div>
   </div>
@@ -308,7 +309,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.17 (Dec 30) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.18 (Dec 30) · stored on this device</p>
   </div>
 </section>
 
@@ -417,7 +418,7 @@ function interestYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=
 const hasWire=()=>S.entries.some(e=>e.type==='wire');
 const billsFor=k=>S.bills.filter(b=>b.recurring?(!b.endMonth||k<=b.endMonth):b.month===k);
 const paidEntry=(b,k)=>S.entries.find(e=>e.billId===b.id&&e.billMonth===k);
-const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?`${lbl(e.from)} → ${lbl(e.to)}`:e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
+const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?(e.memo?`${e.memo}: ${lbl(e.from)} → ${lbl(e.to)}`:`${lbl(e.from)} → ${lbl(e.to)}`):e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
 
 let tab='vault',range='all',lfilter='all',month=mkey(today());
 
@@ -429,7 +430,7 @@ function render(){
   const k=mkey(today()),mN=S.entries.filter(e=>e.type!=='wire'&&e.type!=='open'&&mkey(e.date)===k).reduce((a,e)=>a+net(e),0),iy=interestYTD();
   $('#delta').innerHTML=S.entries.length?`<span class="pill">${hid()?'••':money(mN,{plus:true})} this month</span><span class="pill">Interest ${new Date().getFullYear()}: ${mH(iy)}</span>${marketYTD()?`<span class="pill">Market ${new Date().getFullYear()}: ${mH(marketYTD(),{plus:true})}</span>`:''}`:`<span class="pill">Tap Check in to enter your starting balances</span>`;
   renderAccts(b,T);renderCoverage(b,T);renderBurn(b,T);renderUpcoming();renderRecent();renderBanners();drawChart();
-  $('#lTotal').textContent=mH(T);
+
   renderLedger();renderMonth();renderMore();
   $('#ranges').innerHTML=[['1m','1M'],['3m','3M'],['1y','1Y'],['all','All']].map(([v,l])=>`<button data-range="${v}" aria-pressed="${range===v}">${l}</button>`).join('');
 }
@@ -458,8 +459,8 @@ function renderCoverage(b,T){
   <div style="margin-top:8px">Limits add up per institution: all your individual FDIC accounts at one bank share one $250k. Joint accounts get $250k per owner, and retirement accounts count separately. SIPC covers $500k if a brokerage fails, not drops in value.</div>
   <div style="margin-top:6px">Sweep accounts spread your cash across partner banks, so coverage is the program's total.${sweeps?' Money you hold directly at one of those partner banks shares the same $250k there, and a sweep only protects against a bank failing, not the app company itself.':' Set an account’s protection to FDIC sweep to use one.'}</div></div>`;
 }
-function monthlyPlan(k){const L=billsFor(k);return{out:L.filter(b=>b.kind==='out').reduce((s,b)=>s+b.amount,0),inn:L.filter(b=>b.kind==='in').reduce((s,b)=>s+b.amount,0)}}
-function acctImpact(k){const imp={};billsFor(k).forEach(b=>{if(paidEntry(b,k)||!b.acct)return;imp[b.acct]=(imp[b.acct]||0)+(b.kind==='in'?b.amount:-b.amount)});return imp}
+function monthlyPlan(k){const L=billsFor(k).filter(b=>!(b.to&&A(b.to)));return{out:L.filter(b=>b.kind==='out').reduce((s,b)=>s+b.amount,0),inn:L.filter(b=>b.kind==='in').reduce((s,b)=>s+b.amount,0)}}
+function acctImpact(k){const imp={};billsFor(k).forEach(b=>{if(paidEntry(b,k)||!b.acct)return;imp[b.acct]=(imp[b.acct]||0)+(b.kind==='in'?b.amount:-b.amount);if(b.kind==='out'&&b.to&&A(b.to))imp[b.to]=(imp[b.to]||0)+b.amount});return imp}
 function renderBurn(b,T){const tm=mkey(today()),nx=addM(tm,1),P=monthlyPlan(nx),burn=P.out-P.inn,imp=acctImpact(tm);
   let h='';
   if(burn>0){const mo=T>0?T/burn:0,yrs=mo/12;
@@ -475,10 +476,13 @@ function upcomingList(){const k=mkey(today()),d=new Date().getDate();
 function dueTag(days){if(days===null)return '<span class="meta">No due date</span>';if(days<0)return `<span class="due warnc">Overdue ${-days}d</span>`;if(days===0)return '<span class="due out">Due today</span>';if(days<=5)return `<span class="due out">Due in ${days}d</span>`;return `<span class="meta">Due in ${days} days</span>`}
 function renderUpcoming(){const u=upcomingList().slice(0,4);
   $('#upcoming').innerHTML=u.length?u.map(({b,days})=>`<div class="row tap" data-bill="${b.id}" data-bm="${mkey(today())}"><div class="rt"><div class="nm">${esc(b.name)}</div><div class="num out" style="font-weight:600">−${mH(b.amount)}</div></div><div class="rt">${dueTag(days)}<span class="meta">${esc(b.acct&&A(b.acct)?lbl(b.acct):'No account set')}</span></div></div>`).join(''):'<div class="empty">Nothing left to pay this month.</div>'}
-function entryRow(e,run){const n=net(e),acct=e.type==='move'?'':Object.keys(e.alloc).length===1?lbl(Object.keys(e.alloc)[0]):`${Object.keys(e.alloc).length} accounts`;
+function entryRow(e,run,only){if(only){const x=e.alloc[only]||0,other=e.type==='move'?(e.from===only?'To '+lbl(e.to):'From '+lbl(e.from)):'';
+    return `<div class="row tap" data-entry="${e.id}"><div class="rt"><div class="nm" style="font-weight:500">${esc(e.type==='move'?(e.memo||(x<0?'Transfer out':'Transfer in')):titleOf(e))}</div><span class="num ${x<0?'out':'in'}" style="font-weight:600">${mH(x,{plus:true})}</span></div><div class="rt"><span class="meta">${short(e.date)}${other?' · '+esc(other):''}${e.type!=='move'&&e.memo&&titleOf(e)!==e.memo?' · '+esc(e.memo):''}${e.cat?' · '+esc(e.cat):''}</span><span class="meta num">${mH(run)}</span></div></div>`}
+  const n=net(e),acct=e.type==='move'?'':Object.keys(e.alloc).length===1?lbl(Object.keys(e.alloc)[0]):`${Object.keys(e.alloc).length} accounts`;
   const amt=e.type==='move'?`<span class="num" style="font-weight:600">${mH(e.amount)}</span>`:`<span class="num ${n<0?'out':'in'}" style="font-weight:600">${mH(n,{plus:true})}</span>`;
   return `<div class="row tap" data-entry="${e.id}"><div class="rt"><div class="nm" style="font-weight:500">${esc(titleOf(e))}</div>${amt}</div><div class="rt"><span class="meta">${short(e.date)}${acct?' · '+esc(acct):''}${e.cat?' · '+esc(e.cat):''}</span>${run!=null?`<span class="meta num">${mH(run)}</span>`:''}</div></div>`}
-function runs(){let r=0;const m={};sorted().forEach(e=>{r+=net(e);m[e.id]=r});return m}
+function runs(acct){let r=0;const m={};sorted().forEach(e=>{r+=acct?(e.alloc[acct]||0):net(e);m[e.id]=r});return m}
+let lacct='';
 function renderRecent(){const R=runs(),l=sorted().reverse().slice(0,5);
   $('#recent').innerHTML=l.length?l.map(e=>entryRow(e,R[e.id])).join(''):`<div class="empty">No activity yet.<br><button class="pri" data-act="checkin" style="margin-top:12px">Enter starting balances</button></div>`}
 function renderBanners(){let h='';
@@ -515,13 +519,18 @@ const ro=new ResizeObserver(drawChart);ro.observe(fig);
 function renderLedger(){
   const F=[['all','All'],['in','Money in'],['out','Payments'],['move','Moves'],['int','Interest'],['mkt','Market'],['adj','Check-ins']];
   $('#lfilters').innerHTML=F.map(([v,l])=>`<button data-lf="${v}" aria-pressed="${lfilter===v}">${l}</button>`).join('');
-  const q=$('#q').value.trim().toLowerCase(),R=runs();
-  let l=sorted().reverse().filter(e=>lfilter==='all'||(lfilter==='int'?isInt(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
+  const sel=$('#lacct'),prev=lacct;
+  sel.innerHTML=`<option value="">All accounts · running total</option>`+S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<optgroup label="${esc(i.name)}">${ac.map(a=>`<option value="${a.id}">${esc(label(a))}</option>`).join('')}</optgroup>`:''}).join('');
+  if(lacct&&!A(lacct))lacct='';sel.value=lacct;
+  $('#lTotal').textContent=lacct?mH(bals()[lacct]):mH(total(bals()));
+  const q=$('#q').value.trim().toLowerCase(),R=runs(lacct);
+  let l=sorted().reverse().filter(e=>!lacct||(e.alloc[lacct]||0)!==0).filter(e=>lfilter==='all'||(lfilter==='int'?isInt(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
   if(q)l=l.filter(e=>(titleOf(e)+' '+(e.cat||'')+' '+Object.keys(e.alloc).map(k=>lbl(k)).join(' ')+' '+(e.amount/100).toFixed(2)).toLowerCase().includes(q));
   if(!l.length){$('#ledger').innerHTML=`<div class="card"><div class="empty">${S.entries.length?'No entries match.':'Your history will show up here.'}</div></div>`;return}
   const g={};l.forEach(e=>(g[mkey(e.date)]=g[mkey(e.date)]||[]).push(e));
-  $('#ledger').innerHTML=Object.entries(g).map(([m,es])=>{const inn=es.filter(e=>e.type!=='move'&&net(e)>0).reduce((a,e)=>a+net(e),0),out=es.filter(e=>e.type!=='move'&&net(e)<0).reduce((a,e)=>a+net(e),0);
-    return `<div class="mh"><span>${mname(m)}</span><span><span class="in">${mH(inn,{plus:true})}</span> · <span class="out">${mH(out)}</span></span></div><div class="card">${es.map(e=>entryRow(e,R[e.id])).join('')}</div>`}).join('')+'<div style="height:20px"></div>';
+  $('#ledger').innerHTML=Object.entries(g).map(([m,es])=>{const v=e=>lacct?(e.alloc[lacct]||0):(e.type==='move'?0:net(e));
+    const inn=es.filter(e=>v(e)>0).reduce((a,e)=>a+v(e),0),out=es.filter(e=>v(e)<0).reduce((a,e)=>a+v(e),0);
+    return `<div class="mh"><span>${mname(m)}</span><span><span class="in">${mH(inn,{plus:true})}</span> · <span class="out">${mH(out)}</span></span></div><div class="card">${es.map(e=>entryRow(e,R[e.id],lacct)).join('')}</div>`}).join('')+'<div style="height:20px"></div>';
 }
 
 /* month */
@@ -545,12 +554,12 @@ function renderMonth(){
   const row=b=>{const pe=paidEntry(b,month),amt=pe?pe.amount:b.amount,days=cur&&b.day?b.day-d:null;
     const when=pe?`<span class="meta">${pe.auto?'Autopaid':'Paid'} ${short(pe.date)}</span>`:b.day?(cur?dueTag(days):`<span class="meta">Due ${short(month+'-'+pad2(Math.min(b.day,dim(month))))}</span>`):'<span class="meta">No due date</span>';
     return `<div class="bill ${pe?'paid':''}"><button class="chk" data-pay="${b.id}" aria-label="${pe?'Mark unpaid':'Mark paid'}: ${esc(b.name)}"><span></span></button>
-    <div class="tap" data-bill="${b.id}" data-bm="${month}"><div class="bn">${esc(b.name)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${when}${b.auto?'<span class="rec" style="color:var(--in)">Autopay</span>':''}${b.recurring?'<span class="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring</span>':''}</div></div>
+    <div class="tap" data-bill="${b.id}" data-bm="${month}"><div class="bn">${esc(b.name)}</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${when}${b.to&&A(b.to)?`<span class="rec">→ ${esc(A(b.to).name)}</span>`:''}${b.auto?'<span class="rec" style="color:var(--in)">Autopay</span>':''}${b.recurring?'<span class="rec"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring</span>':''}</div></div>
     <div class="ba ${b.kind==='in'?'in':'out'} tap" data-bill="${b.id}" data-bm="${month}">${b.kind==='in'?'+':'−'}${mH(amt)}</div></div>`};
   const byDay=(a,b)=>(a.day||99)-(b.day||99);
   const ins=list.filter(b=>b.kind==='in').sort(byDay),outs=list.filter(b=>b.kind==='out').sort(byDay);
   const billAccts=spendSet(outs);
-  const mv=S.entries.filter(e=>e.type==='move'&&mkey(e.date)===month).sort((a,b)=>a.date<b.date?-1:1);
+  const mv=S.entries.filter(e=>e.type==='move'&&!e.billId&&mkey(e.date)===month).sort((a,b)=>a.date<b.date?-1:1);
   const trs=mv.filter(e=>billAccts.has(e.to)&&!billAccts.has(e.from)),tro=mv.filter(e=>billAccts.has(e.from)&&!billAccts.has(e.to));
   const trRow=e=>`<div class="bill"><span class="chk" style="display:grid;place-items:center;color:var(--in)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
     <div class="tap" data-entry="${e.id}"><div class="bn">Transfer from ${esc(lbl(e.from))}</div><div class="meta">Into ${esc(lbl(e.to))} · ${short(e.date)}</div></div><div class="ba in tap" data-entry="${e.id}">+${mH(e.amount)}</div></div>`;
@@ -689,7 +698,7 @@ function openAcct(id){
   <div class="stats card" style="margin-top:10px"><div><span class="meta">APY</span><b class="num">${a.apy?a.apy+'%':'—'}</b></div><div><span class="meta">${isMktAcct(a)||marketYTD(id)?'Market':'Interest'} ${new Date().getFullYear()}</span><b class="num ${(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id))<0?'out':'in'}">${mH(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id),{plus:true})}</b></div></div>
   ${(isMktAcct(a)||marketYTD(id))&&interestYTD(id)?`<div class="meta" style="margin-top:6px">Interest ${new Date().getFullYear()}: ${mH(interestYTD(id))}</div>`:''}
   <div class="btns"><button id="ci">Update balance</button><button id="fix">Correct</button><button id="ed">Edit</button></div>
-  <div class="sh" style="margin-top:20px"><h2 style="font-size:16px">Recent activity</h2></div>
+  <div class="sh" style="margin-top:20px"><h2 style="font-size:16px">Recent activity</h2><button id="fullLed">Full ledger</button></div>
   <div class="card">${es.length?es.map(e=>{const x=e.alloc[id];return `<div class="row"><div class="rt"><span>${esc(titleOf(e))}</span><span class="num ${x<0?'out':'in'}">${mH(x,{plus:true})}</span></div><div class="meta">${nice(e.date)}</div></div>`}).join(''):'<div class="empty">No activity yet.</div>'}</div>`);
   panel.querySelector('#ci').onclick=()=>{
     open(`<h3>${esc(label(a))}</h3><div class="note">Vault shows ${money(b[id])}. Enter what the bank shows now.</div><input class="amt num" id="nb" inputmode="decimal" placeholder="${(b[id]/100).toFixed(2)}" autofocus>
@@ -699,6 +708,7 @@ function openAcct(id){
       const r=got('rsn')||'other',first=!S.entries.some(e=>e.alloc[id]);commit((d>0?'+':'')+money(d)+' logged',()=>S.entries.push({id:uid(),ts:Date.now(),type:first?'open':'adj',date:today(),amount:Math.abs(d),reason:first?'':r,interest:!first&&r==='interest',alloc:{[id]:d},memo:''}))}};
   panel.querySelector('#ed').onclick=()=>openAcctEdit(id);
   panel.querySelector('#fix').onclick=()=>openOverride(id);
+  panel.querySelector('#fullLed').onclick=()=>{close();lacct=id;go('ledger');renderLedger()};
 }
 const SW=['#2fbf83','#4a8cf7','#d23a4a','#a0a4ab','#e0a526','#a855f7','#14b8a6','#ec4899'];
 const KINDS=['Bank','Credit union','Brokerage','Fintech','Other'];
@@ -791,11 +801,15 @@ function openBill(id,k,kind){
   <div class="g2"><div><label class="f" for="bd">Due day of month</label><input id="bd" inputmode="numeric" placeholder="e.g. 15" value="${b.day||''}"></div><div><label class="f">&nbsp;</label><label class="sw" style="padding:6px 0">Recurring<input type="checkbox" id="br" ${b.recurring?'checked':''}></label></div></div>
   <div class="note" id="recNote"></div>
   <label class="f">${b.kind==='in'?'Usually lands in':'Usually paid from'}</label>${acctPick('acct',b.acct)}
+  <div id="toBox" ${b.kind==='in'?'hidden':''}><label class="sw">Moves money to one of my accounts<input type="checkbox" id="bxfer" ${b.to?'checked':''}></label>
+  <div id="toPick" ${b.to?'':'hidden'}><label class="f" style="margin-top:0">Goes into</label>${acctPick('bto',b.to)}<p class="note">Marking it paid moves the money into this account instead of treating it as spent. Good for 529, Trump account or savings contributions.</p></div></div>
   <label class="sw">${b.kind==='in'?'Auto-deposit on the due day':'Autopay on the due day'}<input type="checkbox" id="bauto" ${b.auto?'checked':''}></label>
   <div class="note" style="margin-top:-4px">${b.kind==='in'?'Adds it to that account automatically':'Takes it out of that account automatically'} when the due day arrives. Needs a due day.</div>
   ${id&&pe?`<div class="card" style="padding:4px 14px 14px;margin-top:16px"><label class="f" for="pa">Paid in ${mname(k)}</label><input id="pa" inputmode="decimal" value="${(pe.amount/100).toFixed(2)}">
-    <label class="f">${b.kind==='in'?'Went into':'Came out of'}</label>${acctPick('pacct',Object.keys(pe.alloc)[0])}</div>`:''}
+    <label class="f">${b.kind==='in'?'Went into':'Came out of'}</label>${acctPick('pacct',pe.type==='move'?pe.from:Object.keys(pe.alloc)[0])}</div>`:''}
   <div class="btns">${id?'<button class="danger" id="rm">Delete</button>':'<button class="ghost" id="cx">Cancel</button>'}<button class="pri" id="ok">Save</button></div>`);
+  panel.querySelector('#bxfer')&&(panel.querySelector('#bxfer').onchange=e=>{panel.querySelector('#toPick').hidden=!e.target.checked});
+  panel.querySelector('[data-pick=kind]').addEventListener('pick',()=>{panel.querySelector('#toBox').hidden=got('kind')==='in'});
   const rn=()=>panel.querySelector('#recNote').textContent=panel.querySelector('#br').checked?'Shows up every month automatically.':`Only for ${mname(k)}.`;rn();panel.querySelector('#br').onchange=rn;
   panel.querySelector('#cx')&&(panel.querySelector('#cx').onclick=close);
   panel.querySelector('#rm')&&(panel.querySelector('#rm').onclick=()=>{
@@ -816,30 +830,36 @@ function openBill(id,k,kind){
     else ask(null,'Deleted',()=>{S.bills=S.bills.filter(x=>x.id!==id)})});
   panel.querySelector('#ok').onclick=()=>{const amt=toC(val('ba')),name=val('bn').trim();if(!name)return toast('Give it a name');if(!(amt>0))return toast('Enter an amount');
     let day=parseInt(val('bd'));day=day>=1&&day<=31?day:null;const rec=panel.querySelector('#br').checked;
+    const xf=panel.querySelector('#bxfer')?.checked&&(got('kind')||'out')==='out',bto=xf?got('bto'):null;if(xf&&!bto)return toast('Pick the account it goes into');if(xf&&bto===got('acct'))return toast('Pick a different account to move into');
     const auto=panel.querySelector('#bauto').checked;if(auto&&!day)return toast('Autopay needs a due day');if(auto&&!got('acct'))return toast('Pick the account it comes from');
     const tm=mkey(today()),autoFrom=auto?(b.auto&&b.autoFrom?b.autoFrom:(day<new Date().getDate()?addM(tm,1):tm)):null;
-    const o={name,amount:amt,kind:got('kind')||'out',day,acct:got('acct'),recurring:rec,month:rec?null:k,auto,autoFrom};
+    const o={name,amount:amt,kind:got('kind')||'out',day,acct:got('acct'),recurring:rec,month:rec?null:k,auto,autoFrom,to:bto||null};
     const pa=panel.querySelector('#pa')?toC(val('pa')):null,pac=got('pacct');
-    close();commit(id?'Saved':'Added',()=>{if(id){const x=S.bills.find(y=>y.id===id);if(x.recurring&&!rec)o.month=k;Object.assign(x,o);if(pe){const e=S.entries.find(y=>y.id===pe.id);const a=pac||Object.keys(e.alloc)[0],v=pa>0?pa:e.amount;e.amount=v;e.alloc={[a]:o.kind==='in'?v:-v};e.auto=false}}else S.bills.push({id:uid(),...o})});runAutopay()};
+    close();commit(id?'Saved':'Added',()=>{if(id){const x=S.bills.find(y=>y.id===id);if(x.recurring&&!rec)o.month=k;Object.assign(x,o);if(pe){const e=S.entries.find(y=>y.id===pe.id);const v=pa>0?pa:e.amount;
+      if(e.type==='move'){const f=pac||e.from;e.from=f;e.amount=v;e.alloc={[f]:-v,[e.to]:v}}else{const a=pac||Object.keys(e.alloc)[0];e.amount=v;e.alloc={[a]:o.kind==='in'?v:-v}}e.auto=false}}else S.bills.push({id:uid(),...o})});runAutopay()};
 }
 function runAutopay(){const tm=mkey(today()),td=today(),made=[];
   S.bills.forEach(b=>{if(!b.auto||!b.day||!b.acct||!A(b.acct)||!b.autoFrom)return;
     for(let k=b.autoFrom;k<=tm;k=addM(k,1)){if(!(b.recurring?(!b.endMonth||k<=b.endMonth):b.month===k))continue;if((b.skip||[]).includes(k)||paidEntry(b,k))continue;
       const due=k+'-'+pad2(Math.min(b.day,dim(k)));if(due>td)continue;
-      made.push({id:uid(),ts:Date.now()+made.length,type:b.kind==='in'?'in':'out',date:due,amount:b.amount,memo:b.name,cat:b.cat||(b.kind==='in'?'Income':''),billId:b.id,billMonth:k,auto:true,alloc:{[b.acct]:b.kind==='in'?b.amount:-b.amount}})}});
+      const en=billEntry(b,k,b.amount,b.acct,due,true);en.ts=Date.now()+made.length;made.push(en)}});
   if(made.length){S.entries.push(...made);save();render();toast(made.length===1?`Autopaid: ${made[0].memo} ${money(made[0].amount)}`:`Autopaid ${made.length} bills`)}}
+function billEntry(b,k,amt,from,date,auto){const base={id:uid(),ts:Date.now(),date,amount:amt,memo:b.name,billId:b.id,billMonth:k,auto:!!auto};
+  if(b.kind==='out'&&b.to&&A(b.to)&&b.to!==from)return{...base,type:'move',from,to:b.to,alloc:{[from]:-amt,[b.to]:amt}};
+  return{...base,type:b.kind==='in'?'in':'out',cat:b.cat||(b.kind==='in'?'Income':''),alloc:{[from]:b.kind==='in'?amt:-amt}}}
 function payBill(id,k){const b=S.bills.find(x=>x.id===id);if(!S.accounts.length)return toast('Add an account first');
   const cur=k===mkey(today()),def=cur?today():k+'-'+pad2(Math.min(b.day||1,dim(k)));
   open(`<h3>${b.kind==='in'?'Receive':'Pay'} ${esc(b.name)}</h3><div class="meta">${mname(k)}</div>
   <input class="amt num" id="pa2" inputmode="decimal" value="${(b.amount/100).toFixed(2)}">
   <label class="f">${b.kind==='in'?'Into':'Pay from'}</label>${acctPick('acct',b.acct&&A(b.acct)?b.acct:S.accounts[0].id)}
+  ${b.to&&A(b.to)?`<div class="note">Goes into <b>${esc(lbl(b.to))}</b></div>`:''}
   <label class="f" for="pd2">Date</label><input id="pd2" type="date" value="${def}">
   <label class="sw">Always use this account for ${esc(b.name)}<input type="checkbox" id="setDef"></label>
   <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">${b.kind==='in'?'Mark received':'Mark paid'}</button></div>`);
   panel.querySelector('#cx').onclick=close;
   panel.querySelector('#ok').onclick=()=>{const amt=toC(val('pa2')),a=got('acct');if(!(amt>0))return toast('Enter an amount');if(!a)return toast('Pick an account');const date=val('pd2')||def,sd=panel.querySelector('#setDef').checked;close();
     commit(`${b.name} ${b.kind==='in'?'received':'paid'} from ${lbl(a)}`,()=>{if(sd||!b.acct)S.bills.find(x=>x.id===id).acct=a;
-      S.entries.push({id:uid(),ts:Date.now(),type:b.kind==='in'?'in':'out',date,amount:amt,memo:b.name,cat:b.cat||(b.kind==='in'?'Income':''),billId:b.id,billMonth:k,alloc:{[a]:b.kind==='in'?amt:-amt}})})};
+      S.entries.push(billEntry(S.bills.find(x=>x.id===id),k,amt,a,date,false))})};
 }
 function togglePaid(id){
   const b=S.bills.find(x=>x.id===id),pe=paidEntry(b,month);
@@ -1011,6 +1031,7 @@ document.addEventListener('click',e=>{
   else if(x=t.closest('[data-inst]'))openInst(x.dataset.inst);
 });
 $('#q').addEventListener('input',renderLedger);
+$('#lacct').addEventListener('change',e=>{lacct=e.target.value;renderLedger()});
 $('#spRow').onclick=openSpend;
 $('#roSw').onchange=e=>commit(e.target.checked?'Rollover on':'Rollover off',()=>S.settings.rollover=e.target.checked);
 $('#mPrev').onclick=()=>{month=addM(month,-1);renderMonth()};
