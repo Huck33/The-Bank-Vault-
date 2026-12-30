@@ -101,6 +101,15 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 .chips button,.pick button{min-height:36px;font-size:14px;border-radius:999px;flex:none;font-weight:500}
 .chips button[aria-pressed=true],.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
+.arow{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:58px;border-radius:14px;padding:8px 14px;background:var(--card2);font-weight:500;text-align:left}
+.chev{font-size:20px;color:var(--mut);line-height:1}
+#apOv{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s}
+#apOv[hidden]{display:none}#apOv.on{opacity:1}
+.apanel{background:var(--bg);width:100%;max-width:600px;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:0 16px calc(14px + var(--sb));transform:translateY(24px);transition:transform .2s}
+#apOv.on .apanel{transform:none}
+.aph{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:14px 2px 8px;background:var(--bg)}.aph b{font:700 18px Sora,sans-serif}.aph button{color:var(--in);min-height:36px}
+.aitem{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--card);min-height:56px;padding:8px 14px;font-weight:400;text-align:left}
+.card>.aitem:first-child{border-top:0}.aitem.on{background:color-mix(in srgb,var(--in) 10%,var(--card))}
 .rbtn{min-height:32px;font-size:13px;border-radius:999px;font-weight:500;margin:0 6px 6px 0;padding:0 12px}.rbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .mh{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);padding:18px 4px 8px;font-weight:600}
 /* month view */
@@ -255,7 +264,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 <section class="view" id="v-month">
   <div class="bar"><div class="wrap"><h1 id="mTitle">Bills</h1><div class="mnav"><button id="mPrev" aria-label="Previous month">‹</button><button id="mNext" aria-label="Next month">›</button></div></div></div>
   <div class="wrap">
-    <div class="card" style="margin-top:16px"><div class="mrow"><span>Roll over what's left<br><small id="roNote">Carry last month's leftover checking balance into this month</small></span><label class="sw" style="padding:0"><input type="checkbox" id="roSw"></label></div></div>
+    <div class="card" style="margin-top:16px"><div class="mrow"><span>Roll over what's left<br><small id="roNote">Carry last month's leftover checking balance into this month</small></span><label class="sw" style="padding:0"><input type="checkbox" id="roSw"></label></div><div class="mrow tap" id="spRow"><span>Bills come out of<br><small id="spName"></small></span><span style="color:var(--in);font-weight:600">Change</span></div></div>
     <div class="sh"><h2>Money in</h2><button data-addbill="in">+ Add income</button></div>
     <div class="card" id="mIn"></div>
     <div class="sh"><h2>Bills</h2><button data-addbill="out">+ Add bill</button></div>
@@ -299,7 +308,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.14 (Dec 23) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.17 (Dec 30) · stored on this device</p>
   </div>
 </section>
 
@@ -313,6 +322,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 
 <div class="sheet" id="sheet"><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
 <div class="lock" id="lock"><h2 id="lockT">Enter passcode</h2><div class="pdots" id="pdots"></div><div class="pad" id="pad"></div><button class="ghost" id="lockCancel" style="color:#cfe9de" hidden>Cancel</button></div>
+<div id="apOv" hidden></div>
 <div class="toast" id="toast"><span id="toastT"></span><button id="toastU" hidden>Undo</button></div>
 
 <script>
@@ -515,6 +525,16 @@ function renderLedger(){
 }
 
 /* month */
+/* the account(s) that bills are paid from: chosen in Bills, else every Checking account, else accounts bills point at */
+function spendSet(outs){const pick=(S.settings.spend||[]).filter(id=>A(id));if(pick.length)return new Set(pick);
+  const chk=S.accounts.filter(a=>a.type==='Checking').map(a=>a.id);if(chk.length)return new Set(chk);
+  return new Set((outs||[]).map(b=>b.acct).filter(Boolean))}
+function openSpend(){const cur=spendSet(billsFor(month).filter(b=>b.kind==='out'));
+  open(`<h3>Bills account</h3><div class="note">Which account do your bills come out of? Transfers into it count as money in, transfers out count as money out, and rollover uses its balance.</div>
+  <div class="card" style="margin-top:10px">${S.accounts.map(a=>`<label class="mrow" style="cursor:pointer"><span>${esc(label(a))}<br><small>${esc(a.type)}</small></span><input type="checkbox" data-sp="${a.id}" ${cur.has(a.id)?'checked':''} style="width:24px;height:24px;min-height:0"></label>`).join('')}</div>
+  <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">Save</button></div>`);
+  panel.querySelector('#cx').onclick=close;
+  panel.querySelector('#ok').onclick=()=>{const ids=[...panel.querySelectorAll('[data-sp]:checked')].map(x=>x.dataset.sp);if(!ids.length)return toast('Pick at least one account');close();commit('Bills account saved',()=>S.settings.spend=ids)}}
 function balBefore(ids,d){let t=0;S.entries.forEach(e=>{if(e.date<d)ids.forEach(id=>{t+=e.alloc[id]||0})});return t}
 function unpaidNet(m,ids){return billsFor(m).filter(b=>ids.includes(b.acct)&&!paidEntry(b,m)).reduce((t,b)=>t+(b.kind==='in'?b.amount:-b.amount),0)}
 function carryFor(k,ids){const cur=mkey(today());if(k<=cur)return balBefore(ids,k+'-01');
@@ -529,7 +549,7 @@ function renderMonth(){
     <div class="ba ${b.kind==='in'?'in':'out'} tap" data-bill="${b.id}" data-bm="${month}">${b.kind==='in'?'+':'−'}${mH(amt)}</div></div>`};
   const byDay=(a,b)=>(a.day||99)-(b.day||99);
   const ins=list.filter(b=>b.kind==='in').sort(byDay),outs=list.filter(b=>b.kind==='out').sort(byDay);
-  const billAccts=new Set(outs.map(b=>b.acct).filter(Boolean));
+  const billAccts=spendSet(outs);
   const mv=S.entries.filter(e=>e.type==='move'&&mkey(e.date)===month).sort((a,b)=>a.date<b.date?-1:1);
   const trs=mv.filter(e=>billAccts.has(e.to)&&!billAccts.has(e.from)),tro=mv.filter(e=>billAccts.has(e.from)&&!billAccts.has(e.to));
   const trRow=e=>`<div class="bill"><span class="chk" style="display:grid;place-items:center;color:var(--in)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12h14M13 6l6 6-6 6"/></svg></span>
@@ -540,6 +560,7 @@ function renderMonth(){
   $('#mOut').innerHTML=(outs.map(row).join('')+tro.map(troRow).join(''))||'<div class="empty">No bills for this month yet.</div>';
   const amtOf=b=>{const pe=paidEntry(b,month);return pe?pe.amount:b.amount};
   const TR=trs.reduce((a,e)=>a+e.amount,0),TO=tro.reduce((a,e)=>a+e.amount,0);
+  $('#spName').textContent=[...billAccts].map(lbl).join(', ')||'Not set';
   const ro=!!S.settings.rollover,CO=ro?carryFor(month,[...billAccts]):0,prevName=pd(addM(month,-1)+'-01').toLocaleDateString('en-US',{month:'long'});
   $('#roSw').checked=ro;$('#roNote').textContent=ro?(billAccts.size?`${mH(CO,{plus:true})} carried over from ${prevName}${month>mkey(today())?' (projected)':''}`:'Set which account pays your bills to use rollover'):'Carry last month\u2019s leftover checking balance into this month';
   const I=ins.reduce((a,b)=>a+amtOf(b),0),E=outs.reduce((a,b)=>a+amtOf(b),0),P=outs.filter(b=>paidEntry(b,month)).reduce((a,b)=>a+amtOf(b),0);
@@ -581,24 +602,45 @@ function close(){sheet.classList.remove('on');panel.style.transform='';panel.sty
 }
 sheet.addEventListener('click',e=>{if(e.target===sheet)close()});
 const pick=(name,items,sel)=>`<div class="pick" data-pick="${name}">${items.map(([v,l])=>`<button type="button" data-v="${esc(v)}" aria-pressed="${v===sel}">${esc(l)}</button>`).join('')}</div>`;
+panel.addEventListener('click',e=>{const ar=e.target.closest('.apick .arow');if(ar){openAcctList(ar.parentElement.dataset.pick);return}});
 panel.addEventListener('click',e=>{const b=e.target.closest('.pick button');if(!b)return;const g=b.parentElement;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));g.dispatchEvent(new Event('pick'))});
 const got=n=>panel.querySelector(`[data-pick="${n}"] [aria-pressed=true]`)?.dataset.v??null;
 const acctItems=()=>S.accounts.map(a=>[a.id,label(a)]);
+function usage(){const c={},since=(()=>{const d=new Date();d.setDate(d.getDate()-120);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())})();
+  S.entries.forEach(e=>{if(e.date<since||e.type==='open'||e.type==='adj')return;Object.keys(e.alloc).forEach(k=>c[k]=(c[k]||0)+1)});return c}
+function defFrom(){const u=usage(),chk=S.accounts.find(a=>a.type==='Checking');return (chk||[...S.accounts].sort((a,b)=>(u[b.id]||0)-(u[a.id]||0))[0]||{}).id||null}
+function acctRowInner(id){const a=A(id);if(!a)return `<span class="meta">Choose an account</span><span class="chev">›</span>`;const b=bals();
+  return `<span style="display:flex;gap:10px;align-items:center;min-width:0"><span class="dot" style="background:${esc(colorOf(a))}"></span><span style="min-width:0;text-align:left"><span style="display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.name)}</span><span class="meta" style="display:block">${esc(INS(a.inst)?.name||'')}</span></span></span><span style="display:flex;gap:8px;align-items:center;flex:none"><span class="num meta">${mH(b[id])}</span><span class="chev">›</span></span>`}
+function acctPick(name,sel){const v=sel&&A(sel)?sel:'';return `<div class="apick" data-pick="${name}"><button type="button" class="arow" data-v="${v}" aria-pressed="${v?'true':'false'}">${acctRowInner(v)}</button></div>`}
+function setAcctPick(name,id){const w=panel.querySelector(`[data-pick="${name}"]`);if(!w)return;const r=w.querySelector('.arow');r.dataset.v=id||'';r.setAttribute('aria-pressed',id?'true':'false');r.innerHTML=acctRowInner(id);w.dispatchEvent(new Event('pick'))}
+function openAcctList(name){const ov=$('#apOv'),cur=panel.querySelector(`[data-pick="${name}"] .arow`).dataset.v,b=bals(),u=usage();
+  const top=Object.keys(u).filter(id=>A(id)).sort((x,y)=>u[y]-u[x]).slice(0,3);
+  const row=a=>`<button type="button" class="aitem${a.id===cur?' on':''}" data-ap="${a.id}"><span style="display:flex;gap:10px;align-items:center;min-width:0"><span class="dot" style="background:${esc(colorOf(a))}"></span><span style="min-width:0;text-align:left"><span style="display:block;font-weight:600">${esc(a.name)}</span><span class="meta">${esc(a.type)}</span></span></span><span class="num" style="flex:none">${mH(b[a.id])}${a.id===cur?' <span style="color:var(--in)">✓</span>':''}</span></button>`;
+  const title={from:'From',to:'To',pacct:'Account',acct:'Account'}[name]||'Account';
+  ov.innerHTML=`<div class="apanel"><div class="aph"><b>${title}</b><button type="button" class="ghost" id="apX">Done</button></div>
+    ${top.length>1&&S.accounts.length>5?`<div class="mh">Most used</div><div class="card">${top.map(id=>row(A(id))).join('')}</div>`:''}
+    ${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh"><span>${esc(i.name)}</span></div><div class="card">${ac.map(row).join('')}</div>`:''}).join('')}<div style="height:20px"></div></div>`;
+  ov.hidden=false;requestAnimationFrame(()=>ov.classList.add('on'));
+  const shut=()=>{ov.classList.remove('on');setTimeout(()=>ov.hidden=true,180)};
+  ov.onclick=e=>{const it=e.target.closest('[data-ap]');if(it){setAcctPick(name,it.dataset.ap);return shut()}if(e.target===ov||e.target.closest('#apX'))shut()};
+  ov._shut=shut}
+document.addEventListener('keydown',e=>{const ov=$('#apOv');if(e.key==='Escape'&&ov&&!ov.hidden){e.stopImmediatePropagation();ov._shut&&ov._shut()}},true);
 const val=id=>panel.querySelector('#'+id)?.value??'';
 
 function openEntry(type,ex){
   const isEdit=!!ex,t=ex?ex.type:type;
   if(isEdit&&(t==='wire'||t==='adj'||t==='open'))return openSimpleEdit(ex);
   if(t==='move'&&S.accounts.length<2)return toast('Add another account first');
-  const first=ex?Object.keys(ex.alloc)[0]:(t==='in'?S.accounts[0]?.id:S.accounts[S.accounts.length-1]?.id);
+  const first=ex?Object.keys(ex.alloc)[0]:defFrom();
   const title={out:'Payment',in:'Money in',move:'Move money'}[t];
   open(`<h3>${isEdit?'Edit ':''}${title}</h3><input class="amt num" id="ea" inputmode="decimal" placeholder="$0.00" value="${ex?(ex.amount/100).toFixed(2):''}" ${isEdit?'':'autofocus'}>
-  ${t==='move'?`<label class="f">From</label>${pick('from',acctItems(),ex?ex.from:S.accounts[0].id)}<label class="f">To</label>${pick('to',acctItems(),ex?ex.to:S.accounts[1].id)}`
-  :`<label class="f">${t==='in'?'Into':'Paid from'}</label>${pick('acct',acctItems(),first)}<label class="f">Category</label>${pick('cat',(t==='in'?CATS_IN:CATS_OUT).map(c=>[c,c]),ex?ex.cat:(t==='in'?'Interest':''))}
+  ${t==='move'?`<label class="f">From</label>${acctPick('from',ex?ex.from:defFrom())}<div style="display:flex;justify-content:center;margin:6px 0 -4px"><button type="button" id="swapFT" style="min-height:34px;font-size:13px;border-radius:999px">⇅ Swap</button></div><label class="f">To</label>${acctPick('to',ex?ex.to:null)}`
+  :`<label class="f">${t==='in'?'Into':'Paid from'}</label>${acctPick('acct',first)}<label class="f">Category</label>${pick('cat',(t==='in'?CATS_IN:CATS_OUT).map(c=>[c,c]),ex?ex.cat:(t==='in'?'Interest':''))}
   <label class="f" for="em">${t==='in'?'From / note':'Paid to / note'}</label><input id="em" value="${esc(ex?.memo||'')}" placeholder="${t==='in'?'e.g. December interest':'e.g. Mortgage, Visa bill'}">`}
   <label class="f" for="ed">Date</label><input id="ed" type="date" value="${ex?ex.date:today()}">
   <div class="btns">${isEdit?'<button class="danger" id="del">Delete</button>':'<button class="ghost" id="cx">Cancel</button>'}<button class="pri" id="ok">${isEdit?'Save':'Log it'}</button></div>`);
   panel.querySelector('#cx')&&(panel.querySelector('#cx').onclick=close);
+  panel.querySelector('#swapFT')&&(panel.querySelector('#swapFT').onclick=()=>{const f=got('from'),t2=got('to');setAcctPick('from',t2);setAcctPick('to',f)});
   panel.querySelector('#del')&&(panel.querySelector('#del').onclick=()=>{close();commit('Entry deleted',()=>S.entries=S.entries.filter(x=>x.id!==ex.id))});
   panel.querySelector('#ok').onclick=()=>{const c=toC(val('ea'));if(!(c>0))return toast('Enter an amount');const date=val('ed')||today();let e;
     if(t==='move'){const f=got('from'),to=got('to');if(!f||!to||f===to)return toast('Pick two different accounts');e={type:'move',amount:c,from:f,to,alloc:{[f]:-c,[to]:c},memo:''}}
@@ -748,20 +790,30 @@ function openBill(id,k,kind){
   <label class="f">Type</label>${pick('kind',[['out','Bill (money out)'],['in','Income (money in)']],b.kind)}
   <div class="g2"><div><label class="f" for="bd">Due day of month</label><input id="bd" inputmode="numeric" placeholder="e.g. 15" value="${b.day||''}"></div><div><label class="f">&nbsp;</label><label class="sw" style="padding:6px 0">Recurring<input type="checkbox" id="br" ${b.recurring?'checked':''}></label></div></div>
   <div class="note" id="recNote"></div>
-  <label class="f">${b.kind==='in'?'Usually lands in':'Usually paid from'}</label>${pick('acct',acctItems(),b.acct)}
+  <label class="f">${b.kind==='in'?'Usually lands in':'Usually paid from'}</label>${acctPick('acct',b.acct)}
   <label class="sw">${b.kind==='in'?'Auto-deposit on the due day':'Autopay on the due day'}<input type="checkbox" id="bauto" ${b.auto?'checked':''}></label>
   <div class="note" style="margin-top:-4px">${b.kind==='in'?'Adds it to that account automatically':'Takes it out of that account automatically'} when the due day arrives. Needs a due day.</div>
   ${id&&pe?`<div class="card" style="padding:4px 14px 14px;margin-top:16px"><label class="f" for="pa">Paid in ${mname(k)}</label><input id="pa" inputmode="decimal" value="${(pe.amount/100).toFixed(2)}">
-    <label class="f">${b.kind==='in'?'Went into':'Came out of'}</label>${pick('pacct',acctItems(),Object.keys(pe.alloc)[0])}</div>`:''}
+    <label class="f">${b.kind==='in'?'Went into':'Came out of'}</label>${acctPick('pacct',Object.keys(pe.alloc)[0])}</div>`:''}
   <div class="btns">${id?'<button class="danger" id="rm">Delete</button>':'<button class="ghost" id="cx">Cancel</button>'}<button class="pri" id="ok">Save</button></div>`);
   const rn=()=>panel.querySelector('#recNote').textContent=panel.querySelector('#br').checked?'Shows up every month automatically.':`Only for ${mname(k)}.`;rn();panel.querySelector('#br').onchange=rn;
   panel.querySelector('#cx')&&(panel.querySelector('#cx').onclick=close);
   panel.querySelector('#rm')&&(panel.querySelector('#rm').onclick=()=>{
-    if(b.recurring){open(`<h3>Delete ${esc(b.name)}?</h3><div class="note">Payments already logged stay in your ledger.</div><div class="btns" style="flex-direction:column"><button id="d1">Stop from ${mname(k)} on</button><button class="danger" id="d2">Delete from every month</button><button class="ghost" id="cx">Cancel</button></div>`);
+    const logged=from=>S.entries.filter(e=>e.billId===id&&(!from||e.billMonth>=from));
+    const ask=(from,title,doIt)=>{const L=logged(from);if(!L.length){close();return commit(title,()=>doIt(false))}
+      const tot=L.reduce((t,e)=>t+e.amount,0);
+      open(`<h3>Also remove its payments?</h3><div class="note" style="font-size:15px">${esc(b.name)} has <b>${L.length} logged ${b.kind==='in'?'deposit':'payment'}${L.length>1?'s':''}</b> totaling <b class="num">${money(tot)}</b>${from?` from ${mname(from)} on`:''}:</div>
+      <div class="card" style="margin-top:8px">${L.slice(0,6).map(e=>`<div class="mrow"><span>${short(e.date)}<br><small>${esc(lbl(Object.keys(e.alloc)[0]))}</small></span><span class="num ${net(e)<0?'out':'in'}">${money(net(e),{plus:true})}</span></div>`).join('')}${L.length>6?`<div class="mrow"><small>+ ${L.length-6} more</small></div>`:''}</div>
+      <p class="note">Remove them if they never really happened or you logged the money another way (like a transfer). Keep them if the money really moved.</p>
+      <div class="btns" style="flex-direction:column"><button class="danger" id="rmAll">Delete bill and its payments</button><button id="keep">Delete bill, keep payments</button><button class="ghost" id="cx">Cancel</button></div>`);
       panel.querySelector('#cx').onclick=close;
-      panel.querySelector('#d1').onclick=()=>{close();commit('Bill stopped',()=>{const x=S.bills.find(y=>y.id===id);x.endMonth=addM(k,-1);x.recurring=true})};
-      panel.querySelector('#d2').onclick=()=>{close();commit('Bill deleted',()=>S.bills=S.bills.filter(x=>x.id!==id))};}
-    else{close();commit('Deleted',()=>S.bills=S.bills.filter(x=>x.id!==id))}});
+      panel.querySelector('#keep').onclick=()=>{close();commit(title,()=>doIt(false))};
+      panel.querySelector('#rmAll').onclick=()=>{close();const ids=new Set(L.map(e=>e.id));commit(`${title} · ${L.length} payment${L.length>1?'s':''} removed`,()=>{S.entries=S.entries.filter(e=>!ids.has(e.id));doIt(true)})}};
+    if(b.recurring){open(`<h3>Delete ${esc(b.name)}?</h3><div class="btns" style="flex-direction:column"><button id="d1">Stop from ${mname(k)} on</button><button class="danger" id="d2">Delete from every month</button><button class="ghost" id="cx">Cancel</button></div>`);
+      panel.querySelector('#cx').onclick=close;
+      panel.querySelector('#d1').onclick=()=>ask(k,'Bill stopped',()=>{const x=S.bills.find(y=>y.id===id);x.endMonth=addM(k,-1);x.recurring=true});
+      panel.querySelector('#d2').onclick=()=>ask(null,'Bill deleted',()=>{S.bills=S.bills.filter(x=>x.id!==id)});}
+    else ask(null,'Deleted',()=>{S.bills=S.bills.filter(x=>x.id!==id)})});
   panel.querySelector('#ok').onclick=()=>{const amt=toC(val('ba')),name=val('bn').trim();if(!name)return toast('Give it a name');if(!(amt>0))return toast('Enter an amount');
     let day=parseInt(val('bd'));day=day>=1&&day<=31?day:null;const rec=panel.querySelector('#br').checked;
     const auto=panel.querySelector('#bauto').checked;if(auto&&!day)return toast('Autopay needs a due day');if(auto&&!got('acct'))return toast('Pick the account it comes from');
@@ -780,7 +832,7 @@ function payBill(id,k){const b=S.bills.find(x=>x.id===id);if(!S.accounts.length)
   const cur=k===mkey(today()),def=cur?today():k+'-'+pad2(Math.min(b.day||1,dim(k)));
   open(`<h3>${b.kind==='in'?'Receive':'Pay'} ${esc(b.name)}</h3><div class="meta">${mname(k)}</div>
   <input class="amt num" id="pa2" inputmode="decimal" value="${(b.amount/100).toFixed(2)}">
-  <label class="f">${b.kind==='in'?'Into':'Pay from'}</label>${pick('acct',acctItems(),b.acct&&A(b.acct)?b.acct:S.accounts[0].id)}
+  <label class="f">${b.kind==='in'?'Into':'Pay from'}</label>${acctPick('acct',b.acct&&A(b.acct)?b.acct:S.accounts[0].id)}
   <label class="f" for="pd2">Date</label><input id="pd2" type="date" value="${def}">
   <label class="sw">Always use this account for ${esc(b.name)}<input type="checkbox" id="setDef"></label>
   <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">${b.kind==='in'?'Mark received':'Mark paid'}</button></div>`);
@@ -959,6 +1011,7 @@ document.addEventListener('click',e=>{
   else if(x=t.closest('[data-inst]'))openInst(x.dataset.inst);
 });
 $('#q').addEventListener('input',renderLedger);
+$('#spRow').onclick=openSpend;
 $('#roSw').onchange=e=>commit(e.target.checked?'Rollover on':'Rollover off',()=>S.settings.rollover=e.target.checked);
 $('#mPrev').onclick=()=>{month=addM(month,-1);renderMonth()};
 $('#mNext').onclick=()=>{month=addM(month,1);renderMonth()};
