@@ -245,8 +245,6 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
     <div id="banners"></div>
     <div class="sh"><h2>Accounts</h2><span><span id="acctSub"></span> <button id="reord1" style="margin-left:10px">Reorder</button><button id="addAcct2" style="margin-left:12px">+ Add</button></span></div>
     <div class="card" id="accts"></div>
-    <div class="sh"><h2>Coverage</h2><span>deposit insurance</span></div>
-    <div class="card" id="coverage"></div>
     <div class="sh"><h2>Spending</h2><span class="num" id="spendTot"></span></div>
     <div class="card" style="padding:14px 16px"><div class="chips" id="spendR" style="padding-top:0"></div><div id="spendBody"></div><button id="yrBtn" style="width:100%;margin-top:12px">Yearly spending statement</button></div>
     <div class="sh"><h2>Burn &amp; runway</h2><button data-go="month">Bills</button></div>
@@ -322,7 +320,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.23 (Jan 1) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.24 (Jan 1) · stored on this device</p>
   </div>
 </section>
 
@@ -473,7 +471,7 @@ function renderAccts(b,T){
       <div class="rt"><span class="meta">${esc(a.type)}${a.own!=='Individual'?' · '+esc(a.own):''}${a.apy?' · '+a.apy+'% · ~'+mH(est)+'/mo':''}</span><span class="badge">${esc(PROT[a.prot]||a.prot)}${a.prot==='Sweep'&&a.sweep?' $'+(a.sweep>=1e6?(a.sweep/1e6)+'M':(a.sweep/1e3)+'k'):''}</span></div><div style="margin-top:3px">${agoTag(a.id)}</div></div>`}).join('')}).join('')
     ||'<div class="empty">No accounts yet. Tap + Add to create one.</div>';
 }
-function renderCoverage(b,T){
+function renderCoverage(b,T){if(!$('#coverage'))return;
   const C=cover(b),cov=C.reduce((s,c)=>s+c.cov,0),un=Math.max(0,T-cov),probs=[];
   C.forEach(c=>{if(c.override){if(c.over)probs.push(`<div><b style="color:var(--ink)">${esc(c.i.name)}</b> is ${hid()?'':money(c.over)+' '}over the ${money(c.lim)} coverage you set.</div>`);return}
     c.groups.forEach(g=>{if(g.over)probs.push(`<div><b style="color:var(--ink)">${esc(c.i.name)}</b> ${g.prot==='None'?'has '+(hid()?'money':money(g.over))+' that isn’t insured':'is '+(hid()?'':money(g.over)+' ')+'over its '+esc(PROT[g.prot])+' limit'}${g.own!=='Individual'?' ('+esc(g.own)+')':''}.</div>`)})});
@@ -1128,8 +1126,6 @@ function statementHTML(k){
   ${mv.length?`<h2>Transfers <small>between your own accounts</small></h2><table><thead><tr><th>Date</th><th>From → To</th><th class="r">Amount</th></tr></thead><tbody>${mv.map(e=>`<tr><td>${short(e.date)}</td><td>${esc(lbl(e.from))} → ${esc(lbl(e.to))}</td><td class="r">${m$(e.amount)}</td></tr>`).join('')}</tbody></table>`:''}
   <h2>Ledger <small>${es.length} entr${es.length===1?'y':'ies'}</small></h2>
   <table><thead><tr><th style="width:56px">Date</th><th>Description</th><th class="r">Amount</th><th class="r hide-sm">Balance</th></tr></thead><tbody><tr><td></td><td class="mut">Opening total</td><td></td><td class="r hide-sm">${m$(S0)}</td></tr>${led||'<tr><td colspan="4" class="mut">No activity this month</td></tr>'}</tbody></table>
-  <h2>Deposit insurance <small>as of month end</small></h2>
-  <table><thead><tr><th>Institution</th><th class="r">Balance</th><th class="r">Coverage</th><th class="r">Status</th></tr></thead><tbody>${cov||'<tr><td colspan="4" class="mut">—</td></tr>'}</tbody></table>
   <h2>Notes</h2><div class="sd-note">&nbsp;</div>
   <div class="sd-foot"><span>Generated ${gen}</span><span>Figures as recorded in The Bank Vault; verify against bank statements.</span></div></div>`;
 }
