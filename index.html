@@ -116,6 +116,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 .card>.aitem:first-child{border-top:0}.aitem.on{background:color-mix(in srgb,var(--in) 10%,var(--card))}
 .sbar{padding:8px 0;border-top:1px solid var(--line)}.sbar:first-of-type{border-top:0}
 .donut{display:grid;place-items:center;padding:4px 0 10px;color:var(--ink)}
+.smb{min-height:36px;font-size:14px;padding:0 12px;border-radius:999px}
 .rbtn{min-height:32px;font-size:13px;border-radius:999px;font-weight:500;margin:0 6px 6px 0;padding:0 12px}.rbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .mh{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);padding:18px 4px 8px;font-weight:600}
 /* month view */
@@ -260,7 +261,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
 
 <!-- LEDGER -->
 <section class="view" id="v-ledger">
-  <div class="bar"><div class="wrap"><h1>Ledger</h1><span style="display:flex;gap:10px;align-items:center"><span class="num" id="lTotal"></span><button id="refBtn" style="min-height:36px;font-size:14px">↩ Refund</button><button id="stmtBtn" style="min-height:36px;font-size:14px">Statement</button></span></div></div>
+  <div class="bar"><div class="wrap" style="flex-wrap:wrap;row-gap:2px"><h1>Ledger</h1><span style="display:flex;gap:8px;flex:none"><button id="refBtn" class="smb">Refund</button><button id="stmtBtn" class="smb">Statement</button></span><div class="num meta" id="lTotal" style="font-size:14px;flex-basis:100%"></div></div></div>
   <div class="wrap">
     <select id="lacct" class="search" aria-label="Show ledger for"></select>
     <input class="search" id="q" type="search" placeholder="Search payee, memo, category, amount" style="margin-top:10px">
@@ -321,7 +322,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.21 (Jan 1) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.22 (Jan 1) · stored on this device</p>
   </div>
 </section>
 
@@ -444,7 +445,7 @@ function interestYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=
 const hasWire=()=>S.entries.some(e=>e.type==='wire');
 const billsFor=k=>S.bills.filter(b=>b.recurring?(!b.endMonth||k<=b.endMonth):b.month===k);
 const paidEntry=(b,k)=>S.entries.find(e=>e.billId===b.id&&e.billMonth===k);
-const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?(e.memo?`${e.memo}: ${lbl(e.from)} → ${lbl(e.to)}`:`${lbl(e.from)} → ${lbl(e.to)}`):isRef(e)?('Refund'+(e.memo?' · '+e.memo:'')):e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
+const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?(e.memo||'Transfer'):isRef(e)?('Refund'+(e.memo?' · '+e.memo:'')):e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
 
 let tab='vault',range='all',lfilter='all',month=mkey(today());
 
@@ -502,11 +503,12 @@ function upcomingList(){const k=mkey(today()),d=new Date().getDate();
 function dueTag(days){if(days===null)return '<span class="meta">No due date</span>';if(days<0)return `<span class="due warnc">Overdue ${-days}d</span>`;if(days===0)return '<span class="due out">Due today</span>';if(days<=5)return `<span class="due out">Due in ${days}d</span>`;return `<span class="meta">Due in ${days} days</span>`}
 function renderUpcoming(){const u=upcomingList().slice(0,4);
   $('#upcoming').innerHTML=u.length?u.map(({b,days})=>`<div class="row tap" data-bill="${b.id}" data-bm="${mkey(today())}"><div class="rt"><div class="nm">${esc(b.name)}</div><div class="num out" style="font-weight:600">−${mH(b.amount)}</div></div><div class="rt">${dueTag(days)}<span class="meta">${esc(b.acct&&A(b.acct)?lbl(b.acct):'No account set')}</span></div></div>`).join(''):'<div class="empty">Nothing left to pay this month.</div>'}
+const shortN=id=>A(id)?.name||'Removed';
 function entryRow(e,run,only){if(only){const x=e.alloc[only]||0,other=e.type==='move'?(e.from===only?'To '+lbl(e.to):'From '+lbl(e.from)):'';
     return `<div class="row tap" data-entry="${e.id}"><div class="rt"><div class="nm" style="font-weight:500">${esc(e.type==='move'?(e.memo||(x<0?'Transfer out':'Transfer in')):titleOf(e))}</div><span class="num ${x<0?'out':'in'}" style="font-weight:600">${mH(x,{plus:true})}</span></div><div class="rt"><span class="meta">${short(e.date)}${other?' · '+esc(other):''}${e.type!=='move'&&e.memo&&titleOf(e)!==e.memo?' · '+esc(e.memo):''}${e.cat?' · '+esc(e.cat):''}</span><span class="meta num">${mH(run)}</span></div></div>`}
-  const n=net(e),acct=e.type==='move'?'':Object.keys(e.alloc).length===1?lbl(Object.keys(e.alloc)[0]):`${Object.keys(e.alloc).length} accounts`;
+  const n=net(e),acct=e.type==='move'?`${shortN(e.from)} → ${shortN(e.to)}`:Object.keys(e.alloc).length===1?shortN(Object.keys(e.alloc)[0]):`${Object.keys(e.alloc).length} accounts`;
   const amt=e.type==='move'?`<span class="num" style="font-weight:600">${mH(e.amount)}</span>`:`<span class="num ${n<0?'out':'in'}" style="font-weight:600">${mH(n,{plus:true})}</span>`;
-  return `<div class="row tap" data-entry="${e.id}"><div class="rt"><div class="nm" style="font-weight:500">${esc(titleOf(e))}</div>${amt}</div><div class="rt"><span class="meta">${short(e.date)}${acct?' · '+esc(acct):''}${e.cat?' · '+esc(e.cat):''}</span>${run!=null?`<span class="meta num">${mH(run)}</span>`:''}</div></div>`}
+  return `<div class="row tap" data-entry="${e.id}"><div class="rt"><div class="nm" style="font-weight:500">${esc(titleOf(e))}</div>${amt}</div><div class="rt"><span class="meta">${short(e.date)}${acct?' · '+esc(acct):''}${e.cat&&!isRef(e)?' · '+esc(e.cat):''}</span>${run!=null?`<span class="meta num">${mH(run)}</span>`:''}</div></div>`}
 function runs(acct){let r=0;const m={};sorted().forEach(e=>{r+=acct?(e.alloc[acct]||0):net(e);m[e.id]=r});return m}
 let lacct='';
 function renderRecent(){const R=runs(),l=sorted().reverse().slice(0,5);
@@ -548,13 +550,13 @@ function renderLedger(){
   const sel=$('#lacct'),prev=lacct;
   sel.innerHTML=`<option value="">All accounts · running total</option>`+S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<optgroup label="${esc(i.name)}">${ac.map(a=>`<option value="${a.id}">${esc(label(a))}</option>`).join('')}</optgroup>`:''}).join('');
   if(lacct&&!A(lacct))lacct='';sel.value=lacct;
-  $('#lTotal').textContent=lacct?mH(bals()[lacct]):mH(total(bals()));
+  $('#lTotal').textContent=lacct?(isCard(A(lacct))?mH(Math.max(0,-bals()[lacct]))+' owed':mH(bals()[lacct])+' balance'):mH(total(bals()))+' across all accounts';
   const q=$('#q').value.trim().toLowerCase(),R=runs(lacct);
   let l=sorted().reverse().filter(e=>!lacct||(e.alloc[lacct]||0)!==0).filter(e=>lfilter==='all'||(lfilter==='ref'?isRef(e):lfilter==='int'?isInt(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
   if(q)l=l.filter(e=>(titleOf(e)+' '+(e.cat||'')+' '+Object.keys(e.alloc).map(k=>lbl(k)).join(' ')+' '+(e.amount/100).toFixed(2)).toLowerCase().includes(q));
   if(!l.length){$('#ledger').innerHTML=`<div class="card"><div class="empty">${S.entries.length?'No entries match.':'Your history will show up here.'}</div></div>`;return}
   const g={};l.forEach(e=>(g[mkey(e.date)]=g[mkey(e.date)]||[]).push(e));
-  $('#ledger').innerHTML=Object.entries(g).map(([m,es])=>{const v=e=>lacct?(e.alloc[lacct]||0):(e.type==='move'?0:net(e));
+  $('#ledger').innerHTML=Object.entries(g).map(([m,es])=>{const v=e=>e.type==='open'||e.type==='wire'?0:lacct?(e.alloc[lacct]||0):(e.type==='move'?0:net(e));
     const inn=es.filter(e=>v(e)>0).reduce((a,e)=>a+v(e),0),out=es.filter(e=>v(e)<0).reduce((a,e)=>a+v(e),0);
     return `<div class="mh"><span>${mname(m)}</span><span><span class="in">${mH(inn,{plus:true})}</span> · <span class="out">${mH(out)}</span></span></div><div class="card">${es.map(e=>entryRow(e,R[e.id],lacct)).join('')}</div>`}).join('')+'<div style="height:20px"></div>';
 }
@@ -716,7 +718,7 @@ function openEntry(type,ex){
   :`<label class="f">${t==='in'?'Into':'Paid from'}</label>${acctPick('acct',first)}<label class="f">Category</label>${t==='in'?pick('cat',CATS_IN.map(c=>[c,c]),ex?ex.cat:'Interest'):catPick(ex?ex.cat:'')}
   <label class="f" for="em">${t==='in'?'From / note':'Paid to / store'}</label><input id="em" value="${esc(ex?.memo||'')}" placeholder="${t==='in'?'e.g. December interest':'e.g. Mortgage, Visa bill'}">`}
   <label class="f" for="ed">Date</label><input id="ed" type="date" value="${ex?ex.date:today()}">
-  ${isEdit&&t==='out'?`<button id="mkRef" style="width:100%;margin-top:14px">↩ Log a refund for this</button>`:''}
+  ${isEdit&&t==='out'?`<button id="mkRef" style="width:100%;margin-top:14px">↩︎ Log a refund for this</button>`:''}
   ${isEdit&&ex.refundOf&&S.entries.find(x=>x.id===ex.refundOf)?`<div class="note" style="margin-top:10px">Refund of ${esc(titleOf(S.entries.find(x=>x.id===ex.refundOf)))} (${short(S.entries.find(x=>x.id===ex.refundOf).date)})</div>`:''}
   <div class="btns">${isEdit?'<button class="danger" id="del">Delete</button>':'<button class="ghost" id="cx">Cancel</button>'}<button class="pri" id="ok">${isEdit?'Save':'Log it'}</button></div>`);
   panel.querySelector('#cx')&&(panel.querySelector('#cx').onclick=close);
