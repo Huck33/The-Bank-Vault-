@@ -246,7 +246,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
     <div class="sh"><h2>Accounts</h2><span><span id="acctSub"></span> <button id="reord1" style="margin-left:10px">Reorder</button><button id="addAcct2" style="margin-left:12px">+ Add</button></span></div>
     <div class="card" id="accts"></div>
     <div class="sh"><h2>Spending</h2><span class="num" id="spendTot"></span></div>
-    <div class="card" style="padding:14px 16px"><div class="chips" id="spendR" style="padding-top:0"></div><div id="spendBody"></div><button id="yrBtn" style="width:100%;margin-top:12px">Yearly spending statement</button></div>
+    <div class="card" style="padding:14px 16px"><div class="chips" id="spendR" style="padding-top:0"></div><div id="spendBody"></div><button id="yrBtn" style="width:100%;margin-top:12px">Yearly statement &amp; tax summary</button></div>
     <div class="sh"><h2>Burn &amp; runway</h2><button data-go="month">Bills</button></div>
     <div class="card" id="burn"></div>
     <div class="sh"><h2>Coming up</h2><button data-go="month">All bills</button></div>
@@ -320,7 +320,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.24 (Jan 1) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.25 (Jan 1) · stored on this device</p>
   </div>
 </section>
 
@@ -363,9 +363,9 @@ const CPAL=['#4a8cf7','#14b8a6','#a855f7','#e0a526','#d23a4a','#2fbf83','#f97316
 const catList=()=>S.cats;const catNames=()=>S.cats.map(c=>c.name);
 const catColor=n=>(S.cats.find(c=>c.name===n)||{}).color||'#a0a4ab';
 Object.defineProperty(window,'CATS_OUT',{get:()=>catNames(),configurable:true});
-const CATS_IN=['Refund','Interest','Market gain','Dividends','Income','Transfer in','Other'];
+const CATS_IN=['Refund','Cash back','Interest','Market gain','Dividends','Income','Transfer in','Other'];
 const isRef=e=>e.type==='in'&&e.cat==='Refund';
-const REASONS=[['interest','Interest'],['market','Market gain / loss'],['other','Other change']];
+const REASONS=[['interest','Interest'],['cashback','Cash back'],['market','Market gain / loss'],['other','Other change']];
 const isMktAcct=a=>a&&['Brokerage','Retirement'].includes(a.type);
 const defReason=(a,d)=>isMktAcct(a)?'market':d>0?'interest':'other';
 
@@ -437,13 +437,14 @@ const sorted=()=>[...S.entries].sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.t
 function bals(){const b={};S.accounts.forEach(a=>b[a.id]=0);S.entries.forEach(e=>{for(const k in e.alloc)if(k in b)b[k]+=e.alloc[k]});return b}
 const total=b=>Object.values(b).reduce((a,c)=>a+c,0);
 const isInt=e=>e.reason==='interest'||(!e.reason&&e.interest)||(e.type==='in'&&e.cat==='Interest');
+const isCB=e=>e.reason==='cashback'||(e.type==='in'&&e.cat==='Cash back');
 const isMkt=e=>e.reason==='market'||(e.type==='in'&&e.cat==='Market gain');
 function marketYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=>isMkt(e)&&e.date.startsWith(y)).reduce((a,e)=>a+(acct?(e.alloc[acct]||0):net(e)),0)}
 function interestYTD(acct){const y=today().slice(0,4);return S.entries.filter(e=>isInt(e)&&e.date.startsWith(y)).reduce((a,e)=>a+(acct?(e.alloc[acct]||0):net(e)),0)}
 const hasWire=()=>S.entries.some(e=>e.type==='wire');
 const billsFor=k=>S.bills.filter(b=>b.recurring?(!b.endMonth||k<=b.endMonth):b.month===k);
 const paidEntry=(b,k)=>S.entries.find(e=>e.billId===b.id&&e.billMonth===k);
-const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?(e.memo||'Transfer'):isRef(e)?('Refund'+(e.memo?' · '+e.memo:'')):e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
+const titleOf=e=>e.type==='open'?'Starting balance':e.type==='wire'?(e.memo||'Incoming wire'):e.type==='move'?(e.memo||'Transfer'):isRef(e)?('Refund'+(e.memo?' · '+e.memo:'')):e.type==='adj'?(e.correction?'Correction':isMkt(e)?(net(e)<0?'Market loss':'Market gain'):isCB(e)?('Cash back'+(e.memo?' · '+e.memo:'')):isInt(e)?'Interest':'Balance update'):(e.memo||(e.type==='in'?'Money in':'Payment'));
 
 let tab='vault',range='all',lfilter='all',month=mkey(today());
 
@@ -543,14 +544,14 @@ const ro=new ResizeObserver(drawChart);ro.observe(fig);
 
 /* ledger */
 function renderLedger(){
-  const F=[['all','All'],['in','Money in'],['ref','Refunds'],['out','Payments'],['move','Moves'],['int','Interest'],['mkt','Market'],['adj','Check-ins']];
+  const F=[['all','All'],['in','Money in'],['ref','Refunds'],['out','Payments'],['move','Moves'],['int','Interest'],['cb','Cash back'],['mkt','Market'],['adj','Check-ins']];
   $('#lfilters').innerHTML=F.map(([v,l])=>`<button data-lf="${v}" aria-pressed="${lfilter===v}">${l}</button>`).join('');
   const sel=$('#lacct'),prev=lacct;
   sel.innerHTML=`<option value="">All accounts · running total</option>`+S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<optgroup label="${esc(i.name)}">${ac.map(a=>`<option value="${a.id}">${esc(label(a))}</option>`).join('')}</optgroup>`:''}).join('');
   if(lacct&&!A(lacct))lacct='';sel.value=lacct;
   $('#lTotal').textContent=lacct?(isCard(A(lacct))?mH(Math.max(0,-bals()[lacct]))+' owed':mH(bals()[lacct])+' balance'):mH(total(bals()))+' across all accounts';
   const q=$('#q').value.trim().toLowerCase(),R=runs(lacct);
-  let l=sorted().reverse().filter(e=>!lacct||(e.alloc[lacct]||0)!==0).filter(e=>lfilter==='all'||(lfilter==='ref'?isRef(e):lfilter==='int'?isInt(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
+  let l=sorted().reverse().filter(e=>!lacct||(e.alloc[lacct]||0)!==0).filter(e=>lfilter==='all'||(lfilter==='ref'?isRef(e):lfilter==='int'?isInt(e):lfilter==='cb'?isCB(e):lfilter==='mkt'?isMkt(e):lfilter==='adj'?(e.type==='adj'||e.type==='open'||e.type==='wire'):e.type===lfilter));
   if(q)l=l.filter(e=>(titleOf(e)+' '+(e.cat||'')+' '+Object.keys(e.alloc).map(k=>lbl(k)).join(' ')+' '+(e.amount/100).toFixed(2)).toLowerCase().includes(q));
   if(!l.length){$('#ledger').innerHTML=`<div class="card"><div class="empty">${S.entries.length?'No entries match.':'Your history will show up here.'}</div></div>`;return}
   const g={};l.forEach(e=>(g[mkey(e.date)]=g[mkey(e.date)]||[]).push(e));
@@ -1074,16 +1075,27 @@ function drawIcon(){const c=document.createElement('canvas');c.width=c.height=25
 let stMonth=mkey(today()),stYear=null;
 function yearHTML(y){const m$=c=>money(c),from=y+'-01-01',to=(+y+1)+'-01-01',rows=spendRows(from,to),tot=rows.reduce((t,r)=>t+r[1],0);
   const months=[...Array(12)].map((_,i)=>y+'-'+pad2(i+1));const by={};months.forEach(m=>spendRows(m+'-01',addM(m,1)+'-01').forEach(([c,v])=>{(by[c]=by[c]||{})[m]=v}));
-  const inc=S.entries.filter(e=>e.date>=from&&e.date<to&&e.type==='in'&&!isRef(e)&&!isInt(e)&&!isMkt(e)).reduce((t,e)=>t+net(e),0),
+  const inY=e=>e.date>=from&&e.date<to,cbk=S.entries.filter(e=>inY(e)&&isCB(e)).reduce((t,e)=>t+net(e),0);
+  const perAcct=f=>{const r={};S.entries.forEach(e=>{if(!inY(e)||!f(e))return;for(const k in e.alloc)r[k]=(r[k]||0)+e.alloc[k]});return Object.entries(r).filter(([,v])=>v).sort((a,b)=>b[1]-a[1])};
+  const inc=S.entries.filter(e=>e.date>=from&&e.date<to&&e.type==='in'&&!isRef(e)&&!isInt(e)&&!isMkt(e)&&!isCB(e)).reduce((t,e)=>t+net(e),0),
     intr=S.entries.filter(e=>e.date>=from&&e.date<to&&isInt(e)).reduce((t,e)=>t+net(e),0),mkt=S.entries.filter(e=>e.date>=from&&e.date<to&&isMkt(e)).reduce((t,e)=>t+net(e),0),
     refs=S.entries.filter(e=>e.date>=from&&e.date<to&&isRef(e)).reduce((t,e)=>t+e.amount,0);
   const mTot=months.map(m=>rows.reduce((t,[c])=>t+((by[c]||{})[m]||0),0)),act=mTot.filter(v=>v).length||1;
-  return `<div class="sheetdoc"><div class="sd-head"><div><h1>The Bank Vault</h1><div class="sub">Yearly spending statement · personal records</div></div><div class="mo">${y}<small>Jan 1 – Dec 31${y===today().slice(0,4)?' (year to date)':''}</small></div></div>
-  <div class="sd-kpis"><div><span>Total spent</span><b class="neg">${m$(tot)}</b></div><div><span>Monthly average</span><b>${m$(Math.round(tot/act))}</b></div><div><span>Income</span><b class="pos">${money(inc,{plus:true})}</b></div><div><span>Interest + market</span><b class="${intr+mkt<0?'neg':'pos'}">${money(intr+mkt,{plus:true})}</b></div></div>
+  return `<div class="sheetdoc"><div class="sd-head"><div><h1>The Bank Vault</h1><div class="sub">Yearly statement · spending, interest &amp; cash back</div></div><div class="mo">${y}<small>Jan 1 – Dec 31${y===today().slice(0,4)?' (year to date)':''}</small></div></div>
+  <div class="sd-kpis"><div><span>Total spent</span><b class="neg">${m$(tot)}</b></div><div><span>Monthly average</span><b>${m$(Math.round(tot/act))}</b></div><div><span>Income</span><b class="pos">${money(inc,{plus:true})}</b></div><div><span>Interest · cash back</span><b class="pos">${m$(intr)} · ${m$(cbk)}</b></div></div>
   <h2>Spending by category <small>after ${m$(refs)} in refunds</small></h2>
   <table><thead><tr><th>Category</th><th class="r">Total</th><th class="r hide-sm">Monthly avg</th><th class="r">Share</th></tr></thead><tbody>${rows.map(([c,v])=>`<tr><td><span class="sd-dot" style="background:${esc(catColor(c))}"></span>${esc(c)}</td><td class="r">${m$(v)}</td><td class="r hide-sm">${m$(Math.round(v/act))}</td><td class="r">${tot?Math.round(v/tot*100):0}%</td></tr>`).join('')||'<tr><td colspan="4" class="mut">No spending logged</td></tr>'}<tr class="tot"><td>Total</td><td class="r">${m$(tot)}</td><td class="r hide-sm">${m$(Math.round(tot/act))}</td><td class="r">100%</td></tr></tbody></table>
   <h2>By month</h2>
   <table><thead><tr><th>Month</th>${rows.slice(0,4).map(([c])=>`<th class="r hide-sm">${esc(c)}</th>`).join('')}<th class="r">Total</th></tr></thead><tbody>${months.map((m,i)=>`<tr><td>${pd(m+'-01').toLocaleDateString('en-US',{month:'short'})}</td>${rows.slice(0,4).map(([c])=>`<td class="r hide-sm">${(by[c]||{})[m]?m$((by[c]||{})[m]):'—'}</td>`).join('')}<td class="r">${mTot[i]?m$(mTot[i]):'—'}</td></tr>`).join('')}</tbody></table>
+  <h2>For your tax preparer <small>verify against your 1099s</small></h2>
+  <table><thead><tr><th>Item</th><th>Account</th><th class="r">${y}</th></tr></thead><tbody>
+  ${perAcct(isInt).map(([k,v])=>`<tr><td>Interest</td><td>${esc(lbl(k))}</td><td class="r">${m$(v)}</td></tr>`).join('')||'<tr><td>Interest</td><td class="mut">None logged</td><td class="r">—</td></tr>'}
+  <tr class="tot"><td>Total interest</td><td class="mut">usually on 1099-INT</td><td class="r">${m$(intr)}</td></tr>
+  ${perAcct(isCB).map(([k,v])=>`<tr><td>Cash back</td><td>${esc(lbl(k))}</td><td class="r">${m$(v)}</td></tr>`).join('')}
+  ${cbk?`<tr class="tot"><td>Total cash back</td><td class="mut">purchase rebates, generally not income</td><td class="r">${m$(cbk)}</td></tr>`:''}
+  ${mkt?`<tr><td>Market gain / loss</td><td class="mut">unrealized; taxed only when sold</td><td class="r">${money(mkt,{plus:true})}</td></tr>`:''}
+  <tr><td>Refunds received</td><td class="mut">reduce spending</td><td class="r">${m$(refs)}</td></tr></tbody></table>
+  <p class="mut" style="font-size:10.5px;margin:6px 0 0">These are the amounts recorded in the Vault. They are not tax advice; your CPA should confirm them against official tax forms.</p>
   <h2>Notes</h2><div class="sd-note">&nbsp;</div>
   <div class="sd-foot"><span>Generated ${new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</span><span>Card payments and transfers between your accounts are not counted as spending.</span></div></div>`}
 function statementHTML(k){
@@ -1092,7 +1104,8 @@ function statementHTML(k){
   const es=sorted().filter(e=>e.date>=start&&e.date<next);
   const all=S.accounts.map(a=>a.id),S0=all.reduce((t,id)=>t+at(id,start),0),S1=all.reduce((t,id)=>t+at(id,next),0);
   const refs=es.filter(isRef).reduce((t,e)=>t+net(e),0);
-  const ext=es.filter(e=>e.type!=='move'),inn=ext.filter(e=>net(e)>0&&!isInt(e)&&!isMkt(e)&&!isRef(e)&&e.type!=='open'&&e.type!=='wire').reduce((t,e)=>t+net(e),0),
+  const cbk=es.filter(isCB).reduce((t,e)=>t+net(e),0);
+  const ext=es.filter(e=>e.type!=='move'),inn=ext.filter(e=>net(e)>0&&!isInt(e)&&!isMkt(e)&&!isRef(e)&&!isCB(e)&&e.type!=='open'&&e.type!=='wire').reduce((t,e)=>t+net(e),0),
     out=ext.filter(e=>net(e)<0&&!isMkt(e)).reduce((t,e)=>t+net(e),0),
     intr=es.filter(isInt).reduce((t,e)=>t+net(e),0),mkt=es.filter(isMkt).reduce((t,e)=>t+net(e),0),opn=es.filter(e=>e.type==='open'||e.type==='wire').reduce((t,e)=>t+net(e),0);
   // accounts
@@ -1117,7 +1130,7 @@ function statementHTML(k){
   return `<div class="sheetdoc">
   <div class="sd-head"><div><h1>The Bank Vault</h1><div class="sub">Monthly statement · personal records</div></div><div class="mo">${mname(k)}<small>${short(start)} – ${short(addM(k,1)+'-01'>today()&&k===mkey(today())?today():k+'-'+pad2(dim(k)))}${k===mkey(today())?' (month to date)':''}</small></div></div>
   <div class="sd-kpis"><div><span>Starting total</span><b>${m$(S0)}</b></div><div><span>Ending total</span><b>${m$(S1)}</b></div><div><span>Change</span><b class="${S1-S0<0?'neg':'pos'}">${sg(S1-S0)}</b></div><div><span>Interest + market</span><b class="${intr+mkt<0?'neg':'pos'}">${sg(intr+mkt)}</b><span style="text-transform:none;letter-spacing:0">${m$(intr)} interest · ${sg(mkt)} market</span></div></div>
-  <table><tbody><tr><td>Money in (income, deposits)</td><td class="r pos">${sg(inn)}</td></tr><tr><td>Money out (bills, payments, fees)</td><td class="r neg">${m$(out)}</td></tr>${refs?`<tr><td>Refunds received</td><td class="r pos">${sg(refs)}</td></tr><tr><td class="mut" style="padding-left:18px">Net spending after refunds</td><td class="r mut">${m$(out+refs)}</td></tr>`:''}<tr><td>Interest earned</td><td class="r pos">${sg(intr)}</td></tr><tr><td>Market gain / loss</td><td class="r ${mkt<0?'neg':'pos'}">${sg(mkt)}</td></tr>${opn?`<tr><td>Starting balances added</td><td class="r">${sg(opn)}</td></tr>`:''}<tr class="tot"><td>Net change</td><td class="r ${S1-S0<0?'neg':'pos'}">${sg(S1-S0)}</td></tr></tbody></table>
+  <table><tbody><tr><td>Money in (income, deposits)</td><td class="r pos">${sg(inn)}</td></tr><tr><td>Money out (bills, payments, fees)</td><td class="r neg">${m$(out)}</td></tr>${refs?`<tr><td>Refunds received</td><td class="r pos">${sg(refs)}</td></tr><tr><td class="mut" style="padding-left:18px">Net spending after refunds</td><td class="r mut">${m$(out+refs)}</td></tr>`:''}${cbk?`<tr><td>Cash back rewards</td><td class="r pos">${sg(cbk)}</td></tr>`:''}<tr><td>Interest earned</td><td class="r pos">${sg(intr)}</td></tr><tr><td>Market gain / loss</td><td class="r ${mkt<0?'neg':'pos'}">${sg(mkt)}</td></tr>${opn?`<tr><td>Starting balances added</td><td class="r">${sg(opn)}</td></tr>`:''}<tr class="tot"><td>Net change</td><td class="r ${S1-S0<0?'neg':'pos'}">${sg(S1-S0)}</td></tr></tbody></table>
   ${(()=>{const r=spendRows(start,next),t=r.reduce((a,x)=>a+x[1],0);return r.length?`<h2>Spending by category <small>${m$(t)}</small></h2><table><tbody>${r.map(([c,v])=>`<tr><td><span class="sd-dot" style="background:${esc(catColor(c))}"></span>${esc(c)}</td><td class="r">${m$(v)}</td><td class="r mut">${t?Math.round(v/t*100):0}%</td></tr>`).join('')}</tbody></table>`:''})()}
   <h2>Accounts <small>by institution</small></h2>
   <table><thead><tr><th>Account</th><th class="r hide-sm">Start</th><th class="r">End</th><th class="r">Change</th></tr></thead><tbody>${acc||'<tr><td colspan="4" class="mut">No accounts</td></tr>'}<tr class="tot"><td>Total</td><td class="r hide-sm">${m$(S0)}</td><td class="r">${m$(S1)}</td><td class="r">${sg(S1-S0)}</td></tr></tbody></table>
