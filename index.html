@@ -322,7 +322,7 @@ label.f{display:block;font-size:14px;font-weight:500;margin:14px 0 6px;color:var
       </ol>
     </div>
     <div class="card" style="margin-top:24px"><div class="mrow tap danger" id="wipe"><span>Erase everything</span><span></span></div></div>
-    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.22 (Jan 1) · stored on this device</p>
+    <p class="note" style="text-align:center;margin:18px 0">The Bank Vault · version 1.23 (Jan 1) · stored on this device</p>
   </div>
 </section>
 
@@ -779,13 +779,16 @@ function openSimpleEdit(ex){
 }
 function openCheckin(){
   const b=bals();
-  open(`<h3>Check in</h3><div class="note">Type each balance from the bank's app. Leave blank to skip. Differences are logged for you.</div>
+  open(`<h3>Check in</h3><div class="pick" data-pick="cim" style="margin:6px 0 4px"><button type="button" data-v="bal" aria-pressed="true">New balances</button><button type="button" data-v="add" aria-pressed="false">+ Add amounts</button></div>
+  <div class="note" id="ciNote">Type each balance from the bank's app. Leave blank to skip. Differences are logged for you.</div>
   <div class="split">${S.insts.map(i=>{const ac=S.accounts.filter(a=>a.inst===i.id);return ac.length?`<div class="mh" style="padding:14px 0 4px"><span><span class="dot" style="display:inline-block;background:${esc(i.color)};margin-right:6px"></span>${esc(i.name)}</span></div>`+ac.map(a=>`<div class="r"><div><div class="nm">${esc(a.name)}</div><div class="meta">Vault: ${money(b[a.id])} <span data-diff="${a.id}"></span></div><div>${agoTag(a.id)}</div></div><input data-ci="${a.id}" inputmode="decimal" placeholder="${isCard(a)?'owed '+(Math.abs(b[a.id])/100).toFixed(2):(b[a.id]/100).toFixed(2)}"></div><div data-rsn="${a.id}" hidden style="padding:0 0 8px">${REASONS.map(([v,l])=>`<button type="button" class="rbtn" data-r="${v}" aria-pressed="false">${l}</button>`).join('')}</div>`).join(''):''}).join('')}</div>
   <p class="note">For each change, pick what caused it. Brokerage and retirement accounts start on Market; savings start on Interest.</p>
   <div class="btns"><button class="ghost" id="cx">Cancel</button><button class="mintb" id="ok">Save check-in</button></div>`);
   const setR=(id,v)=>panel.querySelectorAll(`[data-rsn="${id}"] .rbtn`).forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.r===v)));
   panel.querySelector('.split').addEventListener('click',e=>{const r=e.target.closest('.rbtn');if(!r)return;setR(r.parentElement.dataset.rsn,r.dataset.r)});
-  const ciVal=i=>{const c=toC(i.value);return isFinite(c)&&isCard(A(i.dataset.ci))?-Math.abs(c):c};
+  const ciVal=i=>{const c=toC(String(i.value).replace('−','-'));if(!isFinite(c))return c;const id=i.dataset.ci,card=isCard(A(id));return got('cim')==='add'?b[id]+(card?-c:c):(card?-Math.abs(c):c)};
+  panel.querySelector('[data-pick=cim]').addEventListener('pick',()=>{const add=got('cim')==='add';panel.querySelector('#ciNote').textContent=add?'Type just what changed (interest, dividend, deposit) for each account. Use − for a decrease. Leave blank to skip.':'Type each balance from the bank\u2019s app. Leave blank to skip. Differences are logged for you.';
+    panel.querySelectorAll('[data-ci]').forEach(i=>{const a=A(i.dataset.ci);i.placeholder=add?'+0.00':(isCard(a)?'owed '+(Math.abs(b[a.id])/100).toFixed(2):(b[a.id]/100).toFixed(2));i.dispatchEvent(new Event('input',{bubbles:true}))})});
   panel.querySelector('.split').addEventListener('input',e=>{const i=e.target.closest('[data-ci]');if(!i)return;const c=ciVal(i),s=panel.querySelector(`[data-diff="${i.dataset.ci}"]`);const d=isFinite(c)?c-b[i.dataset.ci]:0;s.textContent=d?'· '+money(d,{plus:true}):'';s.className=d>0?'in':'out';
     const box=panel.querySelector(`[data-rsn="${i.dataset.ci}"]`),first=!S.entries.some(x=>x.alloc[i.dataset.ci]);box.hidden=!d||first;
     if(d&&!box.querySelector('[aria-pressed=true]'))setR(i.dataset.ci,defReason(A(i.dataset.ci),d))});
@@ -804,14 +807,19 @@ function openAcct(id){
   ${isCard(a)?'':`<div class="stats card" style="margin-top:10px"><div><span class="meta">APY</span><b class="num">${a.apy?a.apy+'%':'—'}</b></div><div><span class="meta">${isMktAcct(a)||marketYTD(id)?'Market':'Interest'} ${new Date().getFullYear()}</span><b class="num ${(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id))<0?'out':'in'}">${mH(isMktAcct(a)||marketYTD(id)?marketYTD(id):interestYTD(id),{plus:true})}</b></div></div>
   ${(isMktAcct(a)||marketYTD(id))&&interestYTD(id)?`<div class="meta" style="margin-top:6px">Interest ${new Date().getFullYear()}: ${mH(interestYTD(id))}</div>`:''}`}
   ${isCard(a)?`<div class="card" style="margin-top:12px"><div class="mrow"><span>Unpaid charges<br><small>${unpaidCharges(id).length} purchase${unpaidCharges(id).length===1?'':'s'}</small></span><b class="num out">${mH(unpaidCharges(id).reduce((t,e)=>t+e.amount,0))}</b></div></div><button class="pri" id="payCard" style="width:100%;margin-top:10px">Pay this card</button><button id="addCh" style="width:100%;margin-top:8px">+ Log a purchase</button>`:''}
-  <div class="btns"><button id="ci">Update balance</button><button id="fix">Correct</button><button id="ed">Edit</button></div>
+  <div class="btns"><button id="ci">+ Interest / update</button><button id="fix">Correct</button><button id="ed">Edit</button></div>
   <div class="sh" style="margin-top:20px"><h2 style="font-size:16px">Recent activity</h2><button id="fullLed">Full ledger</button></div>
   <div class="card">${es.length?es.map(e=>{const x=e.alloc[id];return `<div class="row"><div class="rt"><span>${esc(titleOf(e))}</span><span class="num ${x<0?'out':'in'}">${mH(x,{plus:true})}</span></div><div class="meta">${nice(e.date)}</div></div>`}).join(''):'<div class="empty">No activity yet.</div>'}</div>`);
   panel.querySelector('#ci').onclick=()=>{
-    open(`<h3>${esc(label(a))}</h3><div class="note">Vault shows ${money(b[id])}. Enter what the bank shows now.</div><input class="amt num" id="nb" inputmode="decimal" placeholder="${(b[id]/100).toFixed(2)}" autofocus>
+    open(`<h3>${esc(label(a))}</h3><div class="note">Vault shows ${money(b[id])}.</div>
+    <div class="pick" data-pick="nbm" style="margin:8px 0"><button type="button" data-v="add" aria-pressed="true">+ Add amount</button><button type="button" data-v="bal" aria-pressed="false">New balance</button></div>
+    <input class="amt num" id="nb" inputmode="decimal" placeholder="+0.00" autofocus><div class="note" id="nbPrev" style="text-align:center"></div>
     <label class="f">What caused the change?</label>${pick('rsn',REASONS,defReason(a,1))}<label class="f" for="nbd">Date</label><input id="nbd" type="date" value="${today()}"><div class="btns"><button class="ghost" id="cx">Cancel</button><button class="pri" id="ok">Update</button></div>`);
     panel.querySelector('#cx').onclick=close;
-    panel.querySelector('#ok').onclick=()=>{const c=toC(val('nb'));if(!isFinite(c))return toast('Enter the balance');const d=c-b[id];close();if(!d)return toast('Already matches');
+    const nbCalc=()=>{const x=toC(String(val('nb')).replace('−','-'));if(!isFinite(x))return NaN;return got('nbm')==='add'?b[id]+(isCard(a)?-x:x):(isCard(a)?-Math.abs(x):x)};
+    const nbUpd=()=>{const m=got('nbm'),c=nbCalc();panel.querySelector('#nb').placeholder=m==='add'?'+0.00':(b[id]/100).toFixed(2);panel.querySelector('#nbPrev').innerHTML=isFinite(c)?(m==='add'?`New balance: <b class="num">${money(c)}</b>`:`Change: <b class="num">${money(c-b[id],{plus:true})}</b>`):(m==='add'?'Type the interest, dividend or deposit. Use − for a decrease.':'Type what the bank shows now.')};nbUpd();
+    panel.querySelector('[data-pick=nbm]').addEventListener('pick',nbUpd);panel.querySelector('#nb').addEventListener('input',nbUpd);
+    panel.querySelector('#ok').onclick=()=>{const c=nbCalc();if(!isFinite(c))return toast('Enter an amount');const d=c-b[id];close();if(!d)return toast('Already matches');
       const r=got('rsn')||'other',first=!S.entries.some(e=>e.alloc[id]);const nbd=val('nbd')||today();commit((d>0?'+':'')+money(d)+' logged',()=>S.entries.push({id:uid(),ts:Date.now(),type:first?'open':'adj',date:nbd,amount:Math.abs(d),reason:first?'':r,interest:!first&&r==='interest',alloc:{[id]:d},memo:''}))}};
   panel.querySelector('#ed').onclick=()=>openAcctEdit(id);
   panel.querySelector('#fix').onclick=()=>openOverride(id);
